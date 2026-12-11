@@ -1,0 +1,1752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Beat Maker</title>
+<!-- Install as an app (Android / Chrome): manifest, theme colour, icons -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141416">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* Touch edition: every control is at least 44 px (Apple/Google minimum touch target) */
+:root{--bg:#141416;--panel:#1c1c1f;--panel2:#27272b;--line:#34343a;--text:#e8e8ea;--dim:#8f8f98;--accent:#f97316;--rec:#ef4444;--ok:#22c55e;--tap:44px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:15px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+#app{display:flex;flex-direction:column;height:100vh;height:100dvh}
+#app > main{flex:1}
+header{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--line);padding-top:max(6px, env(safe-area-inset-top))}
+#more{display:none;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:10px;background:#19191c;border-bottom:1px solid var(--line)}
+#more.open{display:flex}
+.grp{display:flex;gap:4px;align-items:center}
+.sep{width:1px;align-self:stretch;background:var(--line)}
+.sp{flex:1}
+label.l{color:var(--dim);font-size:13px}
+button,select,input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:10px;min-height:var(--tap);min-width:var(--tap);padding:0 12px;touch-action:manipulation}
+button{cursor:pointer;white-space:nowrap}
+button:active{filter:brightness(1.3)}
+button.on{background:var(--accent);border-color:var(--accent);color:#111}
+#btnRec.on{background:var(--rec);border-color:var(--rec);color:#fff}
+#btnPlay{min-width:96px;font-weight:700}
+input[type=number]{width:72px;padding:0 6px}
+input[type=range]{padding:0;min-height:var(--tap);background:none;border:none;accent-color:var(--accent)}
+.seg{display:flex}.seg button{border-radius:0;margin-left:-1px;padding:0 10px}
+.seg button:first-child{border-radius:10px 0 0 10px;margin-left:0}.seg button:last-child{border-radius:0 10px 10px 0}
+#pos{font-variant-numeric:tabular-nums;color:var(--dim);font-size:13px}
+#midiStat{font-size:13px;color:var(--dim);display:flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;background:#555;display:inline-block}
+.dot.ok{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+/* tracks: a horizontal strip of tabs; only the selected one shows its controls */
+#tracks{background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;overflow-y:hidden;padding:6px 8px;display:flex;gap:6px;align-items:stretch;scrollbar-width:none}
+.track{background:var(--panel2);border:2px solid transparent;border-radius:12px;padding:6px 10px;display:flex;flex-direction:row;gap:8px;align-items:center;cursor:pointer;flex:none;min-height:56px}
+.track.sel{border-color:var(--accent)}
+.track:not(.sel) select,.track:not(.sel) .tt2,.track:not(.sel) [data-act=mute]{display:none}
+.track select{min-width:150px}
+.tt,.tt2{display:flex;align-items:center;gap:6px}
+.tt .nm{font-weight:600;white-space:nowrap;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.tt2 input[type=range]{width:110px}
+.sw{width:14px;height:14px;border-radius:4px;flex:none;display:inline-block}
+.add{border-style:dashed;background:transparent;color:var(--dim);flex:none}
+main{display:grid;grid-template-rows:auto 1fr;min-height:0}
+#editor{display:grid;grid-template-rows:auto auto 1fr;min-width:0;min-height:0}
+#edBar,#noteBar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);background:#18181b}
+#noteBar{background:#16161a;flex-wrap:nowrap;overflow-x:auto;min-height:58px;scrollbar-width:none} /* fixed height: the grid never jumps when a note is (de)selected */
+#noteBar button{flex:none}
+#noteBar.hide{display:none}
+#noteBar .info{color:var(--dim);font-size:13px;min-width:120px}
+#edBar .ttl{font-weight:600;display:flex;align-items:center;gap:6px;margin-right:6px}
+#edBar .hint,#noteBar .hint{color:var(--dim);font-size:13px}
+#edBar .sp{flex:1}
+#edBody{display:flex;min-height:0;overflow-x:hidden;overflow-y:auto}
+#labels{flex:none;background:#18181b;border-right:1px solid var(--line);touch-action:none}
+.lab{display:flex;align-items:center;gap:6px;padding:0 6px;border-bottom:1px solid #1f1f23}
+.lab select{min-height:34px;height:calc(100% - 8px);max-height:var(--tap);font-size:14px;padding:0 4px;width:150px}
+.lab .sw{width:28px;height:28px;border-radius:7px;cursor:pointer}
+.plab{display:flex;align-items:center;justify-content:flex-end;padding-right:8px;width:64px;font-size:14px;color:#777;background:#2a2a2f;border-bottom:1px solid #1a1a1d;cursor:pointer}
+.plab.blk{background:#1e1e22}
+.plab.c{color:#ccc}
+.plab.out{background:#18181b;color:#4a4a50}
+.plab.ton{color:#fff;font-weight:700;background:#36363f}
+.plab.sel{background:#1f5a3d;color:#dfffee}
+.key.out{filter:brightness(.5)}
+button:disabled{opacity:.4;cursor:default}
+#scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;position:relative}
+#inner{position:relative}
+#cv{position:sticky;left:0;top:0;display:block;touch-action:none}
+#ph{position:absolute;top:0;pointer-events:none;background:rgba(255,255,255,.13);border-left:2px solid #fff;display:none}
+footer{background:#101012;border-top:1px solid var(--line);padding:6px 8px 8px;padding-bottom:max(8px, env(safe-area-inset-bottom))}
+footer.hide{display:none}
+#kbdTop{display:none}
+#kbd{position:relative;height:130px;touch-action:none;margin:0 auto}
+/* bottom navigator (replaces the keyboard when chosen; always used for the drum track) */
+#footBar{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:6px}
+#footBar > *{flex:none}
+#navTop{align-items:center;gap:6px;color:var(--dim);font-size:13px;flex-wrap:nowrap}
+#navTop > *{flex:none}
+#navTop, #navCv{display:none}
+footer.nav #navTop{display:flex}
+footer.nav #navCv{display:block}
+footer.nav #kbd{display:none}
+footer.min #kbd, footer.min #navTop, footer.min #navCv, footer.min #footHide{display:none}
+footer.min #footBar{margin-bottom:0}
+footer.drum [data-foot=kbd]{display:none} /* the drum track has no keyboard */
+#navTop label{display:flex;align-items:center;gap:6px}
+#navBar{width:72px}
+#navCv{width:100%;height:76px;border-radius:8px;touch-action:none}
+#loopChip{background:#0d3534;border-color:#14b8a6;color:#5eead4}
+.key{position:absolute;top:0;border-radius:0 0 5px 5px;cursor:pointer}
+.key.w{height:100%;background:#d7d7da;border:1px solid #777;z-index:1}
+.key.b{height:60%;background:#1b1b1d;border:1px solid #000;z-index:2}
+.key.w.inr{background:#e3a2a2}.key.b.inr{background:#5b2626}
+.key.w.sel{background:#7fdcb3}.key.b.sel{background:#2aa676}
+.key.w.dn{background:#ffb36b}.key.b.dn{background:#e07b20}
+.key .lb{position:absolute;bottom:4px;left:0;right:0;text-align:center;font-size:11px;color:#555}
+#toast{position:fixed;left:50%;bottom:170px;transform:translateX(-50%);background:#000d;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9;font-size:14px}
+#toast.show{opacity:1}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;max-width:600px;max-height:85vh;overflow:auto}
+dialog h3{margin-top:0}dialog li{margin:6px 0}
+@media (max-width:600px){
+ /* phones: header and editor bar become single rows you can swipe sideways, so the grid keeps its height */
+ header,#edBar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ header > *,#edBar > *{flex:none}
+ header > .grp:first-child{order:0} #btnMore{order:1} header > *{order:2}
+ #pos,#edBar .ttl,#edBar .sp{display:none}
+ .lab select{width:104px;font-size:13px}
+ .plab{width:52px}
+ #kbd{height:96px}
+ #navCv{height:64px}
+ .hide-sm{display:none}
+}
+@media (max-height:560px){ #kbd{height:76px} #navCv{height:52px} }
+@media (max-width:900px){ #edBar .ttl{display:none} } /* the track name is already on its tab; keeps the editor bar on one row */
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="grp">
+    <button id="btnPlay" title="Play / Stop (Space)">▶ Play</button>
+    <button id="btnRec" title="Record from MIDI, computer keyboard or on-screen keys">● Rec</button>
+    <button id="btnUndo" title="Undo (Ctrl+Z)">↶</button>
+  </div>
+  <div class="grp">
+    <div class="seg" id="toolSeg" title="What a tap on the grid does">
+      <button data-tool="draw" title="Draw: tap to add, drag a note to move or resize">✏️ Draw</button><button data-tool="erase" title="Erase: tap or drag across notes and hits to delete them">🧽 Erase</button>
+    </div>
+  </div>
+  <div class="grp"><label class="l hide-sm">Note</label>
+    <div class="seg" id="lenSeg">
+      <button data-len="16" title="Whole note">1/1</button><button data-len="8" title="Half note">1/2</button><button data-len="4" title="Quarter note">1/4</button><button data-len="2" title="Eighth note">1/8</button><button data-len="1" title="Sixteenth note">1/16</button>
+    </div>
+  </div>
+  <span class="sp"></span>
+  <button id="loopChip" style="display:none" title="Clear the loop and play the whole song"></button>
+  <span id="pos"></span>
+  <button id="btnMore" title="More settings">⚙ More</button>
+</header>
+<div id="more">
+  <div class="grp">
+    <button id="btnMetro" class="on" title="Metronome">Metro</button>
+    <button id="btnCount" class="on" title="One-bar count-in when recording">Count-in</button>
+  </div>
+  <div class="grp"><label class="l" for="bpm">BPM</label><input id="bpm" type="number" min="40" max="240" value="110"></div>
+  <div class="grp">
+    <button id="barDel" title="Remove last bar">−</button>
+    <span id="bars" class="l" style="min-width:42px;text-align:center"></span>
+    <button id="barAdd" title="Add an empty bar">+ Bar</button>
+    <button id="barDup" title="Add a copy of the last bar">⧉ Copy bar</button>
+  </div>
+  <div class="grp"><label class="l" title="Fit bars to the width of the screen">Fit</label>
+    <div class="seg" id="fitSeg">
+      <button data-fit="0" title="Fixed cell size, scroll sideways">Off</button><button data-fit="1" title="One bar fills the screen width">1 bar</button><button data-fit="2" title="Two bars fill the screen width">2 bars</button><button data-fit="-1" title="Whole song fits the screen width">All</button>
+    </div>
+  </div>
+  <div class="grp"><label class="l" for="songKey">Key</label>
+    <select id="songKey" title="Song key"><option value="-1">None</option></select>
+    <button id="btnKeyOnly" title="Show only the notes of the song key in the note grid; hand-drawn notes always land in key">In-key only</button>
+  </div>
+  <div class="grp"><label class="l" for="quant">Quantize</label>
+    <select id="quant"><option value="0">Off</option><option value="16">1/1</option><option value="8">1/2</option><option value="4">1/4</option><option value="2">1/8</option><option value="1" selected>1/16</option></select>
+  </div>
+  <div class="grp"><label class="l" for="vel" title="Velocity for drawn notes and computer-keyboard notes">Vel</label><input id="vel" type="number" min="1" max="127" value="100"></div>
+  <div class="grp">
+    <select id="fileMenu">
+      <option value="">File…</option>
+      <option value="wav">Export audio (.wav)</option>
+      <option value="midall">Export all tracks (.mid)</option>
+      <option value="midcur">Export current track (.mid)</option>
+      <option value="save">Save project (.json)</option>
+      <option value="open">Open project (.json)…</option>
+      <option value="new">New empty project</option>
+      <optgroup label="Load demo beat" id="demoGroup"></optgroup>
+    </select>
+    <button id="btnHelp" title="Help">?</button>
+  </div>
+  <div class="grp" id="midiStat"><span class="dot" id="midiDot"></span><span id="midiTxt">MIDI…</span>
+    <select id="midiIn" style="max-width:200px"><option value="all">All MIDI inputs</option></select>
+  </div>
+</div>
+<main>
+  <div id="tracks"></div>
+  <div id="editor">
+    <div id="edBar"></div>
+    <div id="noteBar" class="hide">
+      <span class="info" id="noteInfo"></span>
+      <button data-na="left" title="Move one step earlier">◀</button><button data-na="right" title="Move one step later">▶</button>
+      <button data-na="down" title="Lower pitch">▼</button><button data-na="up" title="Higher pitch">▲</button>
+      <button data-na="shorter" title="Shorter by one step">− len</button><button data-na="longer" title="Longer by one step">+ len</button>
+      <button data-na="dup" title="Copy right after this note">⧉ Copy</button><button data-na="del" title="Delete note">🗑 Delete</button>
+    </div>
+    <div id="edBody">
+      <div id="labels"></div>
+      <div id="scroll"><div id="inner"><canvas id="cv"></canvas><div id="ph"></div></div></div>
+    </div>
+  </div>
+</main>
+<footer id="foot">
+  <div id="footBar">
+    <div class="seg" id="footSeg" title="What the bottom panel shows">
+      <button data-foot="kbd" title="Show the on-screen keyboard">🎹<span class="hide-sm"> Keys</span></button><button data-foot="nav" title="Show the song navigator: jump to bars and scroll the timeline">🧭<span class="hide-sm"> Navigator</span></button>
+    </div>
+    <button data-foot="none" id="footHide" title="Hide the bottom panel for more grid rows">▾<span class="hide-sm"> Hide</span></button>
+    <div id="kbdTop"><span>Computer keys: <b>Z–M</b> / <b>Q–U</b> play notes, <b>-</b>/<b>=</b> octave (<span id="kbOct"></span>)</span></div>
+    <div id="navTop">
+      <button id="navPrev" title="Back one bar (one page in Fit mode)">◀<span class="hide-sm"> Bar</span></button>
+      <label>Bar <input id="navBar" type="number" inputmode="numeric" min="1" value="1" title="Type a bar number to jump to it"></label><span id="navOf"></span>
+      <button id="navNext" title="Forward one bar (one page in Fit mode)"><span class="hide-sm">Bar </span>▶</button>
+      <button id="navStart" title="Jump to the bar with the start marker">⇤ Start</button>
+      <button id="navLoop" title="Jump to the first looped bar">⟲ Loop</button>
+      <span class="hide-sm">Tap a bar to jump · drag the white box to scroll</span>
+    </div>
+  </div>
+  <div id="kbd"></div>
+  <canvas id="navCv"></canvas>
+</footer>
+</div>
+<div id="toast"></div>
+<input type="file" id="fileIn" accept=".json,application/json" hidden>
+<dialog id="help">
+  <h3>Beat Maker Touch – quick guide</h3>
+  <ul>
+    <li><b>Tracks:</b> tap a tab along the top to edit that track. The selected tab shows its sound, mute (M), volume, rename (✎), MIDI export and delete.</li>
+    <li><b>✏️ Draw / 🧽 Erase:</b> pick what a tap does. In Erase, tap or drag across notes and drum hits to remove them.</li>
+    <li><b>Drums:</b> tap/drag cells to draw hits. Each row's menu picks a Studio Drummer articulation (GM note numbers, e.g. Kick 36, Snare 38, Hi-hat 42/46). Tap the coloured square to hear a row. Swipe the row names to scroll if there are many rows.</li>
+    <li><b>Instruments:</b> tap an empty cell to add a note of the selected length (drag right while adding to stretch it). Tap a note to <b>select</b> it, then use the bar above the grid (◀ ▶ move, ▼ ▲ pitch, − / + length, Copy, Delete) — or drag the note to move it, or drag its <b>white handle</b> to resize it. Double-tap a note to delete it. While a note is selected, tapping empty grid just deselects.</li>
+    <li><b>Pitch range:</b> the grid shows as many big rows as fit your screen. <b>Swipe the note names</b> up/down, use <b>▼ Lower / ▲ Higher</b>, or drag with two fingers to see other notes. Tap a note name to hear and select it; tap the <b>ruler</b> to place the selected note.</li>
+    <li><b>Song key:</b> pick a major key in <b>Key</b> to shade out-of-key rows and keys and outline out-of-key notes in red. Turn on <b>In-key only</b> to show only the key's notes in the note grid; anything you draw, place or drag then lands in key. <b>Snap to key</b> moves a track's out-of-key notes down a semitone. Notes recorded from a keyboard are kept as played. Exported MIDI files include the key signature.</li>
+    <li><b>Start marker:</b> the orange ▶ flag in the top strip shows where playback starts. Tap or drag in that strip to move it (it snaps to beats). When you stop, the view jumps back to the start marker's bar.</li>
+    <li><b>Loop:</b> drag across bars in the <b>loop strip</b> (just under the start marker) to loop only those bars. Tap a single looped bar again, or the teal <b>⟲ Loop ✕</b> button at the top, to play the whole song again. Exports always contain the whole song.</li>
+    <li><b>Navigator:</b> use the <b>🎹 Keys / 🧭 Navigator</b> switch at the bottom left of the screen to swap the keyboard for an overview of the whole song (the drum track always shows the navigator). Tap a bar to jump there, drag the white box to scroll, or type a bar number. <b>▾ Hide</b> shrinks the bottom panel to just that switch, for more grid rows.</li>
+    <li><b>Velocity:</b> switch the editor to <b>Velocity</b> and drag the bars up/down.</li>
+    <li><b>Recording:</b> press <b>● Rec</b>. Play your MIDI controller, the on-screen keys or the computer keys (<code>Z S X D C V…</code> and <code>Q 2 W 3 E R…</code>). Notes are quantized to the Quantize setting; MIDI velocity is recorded. MIDI channel 10 always goes to the drum track.</li>
+    <li><b>Scrolling:</b> drag with two fingers to scroll sideways (and up/down through the notes). ◀ ▶ jump a screen. More settings (tempo, bars, Fit, Key, Quantize, File, MIDI) are under <b>⚙ More</b>.</li>
+    <li><b>Export:</b> File → audio (.wav), all tracks as one multi-track .mid, or the current track. Every track card also has a <b>MIDI⤓</b> button. Drums export on channel 10 with Studio Drummer / GM note numbers.</li>
+    <li><b>MIDI devices:</b> USB controllers work in Chrome or Edge. Bluetooth MIDI controllers must first be paired in the operating system (macOS: Audio MIDI Setup; Windows 11: a recent Windows MIDI Services update or a BLE-MIDI bridge app). Then they appear here automatically.</li>
+    <li>Space = Play/Stop, Ctrl+Z = Undo. Your project autosaves in this browser.</li>
+  </ul>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<script>
+'use strict';
+/* ================= Constants ================= */
+const $ = s => document.querySelector(s);
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nn = n => (hasKey() && [1,3,5,8,10].includes(song.key) ? FLAT_NAMES : NOTE_NAMES)[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+const isBlack = n => [1,3,6,8,10].includes(((n % 12) + 12) % 12);
+const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const velAmp = v => Math.pow(clamp(v, 1, 127) / 127, 1.5);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// Studio Drummer default mapping (General MIDI compatible note numbers)
+const ARTS = [
+  {n:36, name:'Kick', v:'kick'},
+  {n:37, name:'Side Stick', v:'stick'},
+  {n:38, name:'Snare', v:'snare'},
+  {n:40, name:'Snare Rimshot', v:'rimshot'},
+  {n:42, name:'Hi-Hat Closed', v:'hhc'},
+  {n:44, name:'Hi-Hat Pedal', v:'hhp'},
+  {n:46, name:'Hi-Hat Open', v:'hho'},
+  {n:50, name:'Tom High', v:'tom1'},
+  {n:48, name:'Tom Mid-High', v:'tom2'},
+  {n:47, name:'Tom Mid-Low', v:'tom3'},
+  {n:45, name:'Tom Low', v:'tom4'},
+  {n:43, name:'Floor Tom High', v:'tom5'},
+  {n:41, name:'Floor Tom Low', v:'tom6'},
+  {n:49, name:'Crash 1', v:'crash'},
+  {n:57, name:'Crash 2', v:'crash2'},
+  {n:55, name:'Splash', v:'splash'},
+  {n:52, name:'China', v:'china'},
+  {n:51, name:'Ride', v:'ride'},
+  {n:53, name:'Ride Bell', v:'bell'},
+];
+const ART = Object.fromEntries(ARTS.map(a => [a.n, a]));
+const TOM_F = {tom1:220, tom2:180, tom3:150, tom4:125, tom5:100, tom6:82};
+const ROW_COLORS = ['#22c55e','#ef4444','#f97316','#fbbf24','#06b6d4','#8b5cf6','#94a3b8','#e11d48','#3b82f6','#14b8a6','#f472b6','#a3e635'];
+const TRACK_COLORS = ['#22c55e','#06b6d4','#a855f7','#eab308','#f43f5e','#3b82f6','#14b8a6','#f97316'];
+
+// 5 drum kits (all use the Studio Drummer note map)
+const KITS = {
+  rock:  {name:'Studio Rock Kit',  kf0:150,kf1:48,ksw:0.07,kdec:0.45,kclick:0.6, sTone:185,sHP:1400,sNdec:0.22,sMix:0.7, hatHP:7000,hatDec:1,  tomMul:1,   tomDec:0.45,cymDec:1,  lp:18000,echo:0},
+  tight: {name:'Studio Tight Kit', kf0:180,kf1:60,ksw:0.035,kdec:0.25,kclick:1, sTone:240,sHP:2200,sNdec:0.13,sMix:0.9, hatHP:8500,hatDec:0.6,tomMul:1.2, tomDec:0.28,cymDec:0.6,lp:16000,echo:0},
+  e808:  {name:'Electro 808 Kit',  kf0:120,kf1:42,ksw:0.1, kdec:0.9, kclick:0.15,sTone:200,sHP:1800,sNdec:0.18,sMix:0.8, hatHP:7500,hatDec:0.8,tomMul:0.85,tomDec:0.6, cymDec:1.1,lp:16000,echo:0, metal:true},
+  nes:   {name:'NES 8-bit Kit',    kf0:200,kf1:45,ksw:0.06,kdec:0.22,kclick:0.4, sTone:220,sHP:800, sNdec:0.16,sMix:0.8, hatHP:3000,hatDec:0.8,tomMul:1,   tomDec:0.25,cymDec:0.6,lp:11000,echo:0, nes:true},
+  snes:  {name:'SNES 16-bit Kit',  kf0:140,kf1:50,ksw:0.06,kdec:0.35,kclick:0.5, sTone:200,sHP:1600,sNdec:0.2, sMix:0.7, hatHP:6500,hatDec:0.8,tomMul:1,   tomDec:0.4, cymDec:0.8,lp:7000, echo:0.22},
+};
+// 4 synth presets (gm = General MIDI program, 0-based, used in MIDI export)
+const PRESETS = {
+  nesPulse: {name:'NES Pulse Lead',     gm:80, echo:0},
+  nesTri:   {name:'NES Triangle Bass',  gm:38, echo:0},
+  snesStr:  {name:'SNES Strings',       gm:48, echo:0.35},
+  snesBell: {name:'SNES Crystal Bell',  gm:9,  echo:0.4},
+};
+const ROW_MIN = 46; // touch: minimum piano-roll row height in px (the number of visible rows, ui.nRows, follows from it)
+// Song key (major keys). song.key = pitch class 0-11, or -1 for none
+const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+const KEY_NAMES = ['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const KEY_SF = {0:0, 7:1, 2:2, 9:3, 4:4, 11:5, 6:6, 1:-5, 8:-4, 3:-3, 10:-2, 5:-1}; // sharps(+)/flats(-) for MIDI key signature
+const FLAT_NAMES = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const hasKey = () => !!song && song.key != null && song.key >= 0;
+const degree = p => (((p - song.key) % 12) + 12) % 12;
+const inKey = p => !hasKey() || MAJOR.includes(degree(p));
+const keyOnly = () => hasKey() && !!song.keyOnly;
+const snapToKey = p => inKey(p) ? p : p - 1; // every out-of-key note in a major scale has an in-key note a semitone below
+// Visible piano-roll pitches, top to bottom: ui.nRows rows upward from ui.viewLow (in-key pitches only when In-key only is on)
+function rowPitches(){ const r = []; for (let p = ui.viewLow; p <= 127 && r.length < ui.nRows; p++) if (!keyOnly() || inKey(p)) r.push(p); return r.reverse(); }
+const viewTop = () => { const r = rowPitches(); return r.length ? r[0] : ui.viewLow; };
+const spanSemis = () => viewTop() - ui.viewLow + 1;
+const setViewLow = v => { ui.viewLow = clamp(Math.round(v), 0, 127 - Math.min(spanSemis(), 24)); };
+function rowIndexFor(p){ // row a pitch is drawn on (out-of-key notes sit on the in-key row just below them)
+  const P = L.pitches; let i = P.indexOf(p); if (i >= 0) return i;
+  if (p > P[0]) return -1;
+  for (i = 0; i < P.length; i++) if (P[i] < p) return i;
+  return -1;
+}
+const STORE = 'beatmaker.song.v1';
+
+/* ================= Song state ================= */
+let song, undoStack = [];
+const ui = {sel:'drum', view:'grid', noteLen:4, quant:1, vel:100, viewLow:48, selNote:60, velRow:0, metro:true, countIn:true, rec:false, kbBase:48, fit:0, tool:'draw', nRows:12, foot:'kbd'}; // fit: 0 = off, 1/2 = bars per screen, -1 = whole song
+
+function blankSteps(n){ return new Array(n).fill(0); }
+function newSong(){
+  const T = 16;
+  return {bpm:110, measures:1, kit:'rock', drumVol:0.9, drumMute:false, nextId:5,
+    drumRows:[36,38,42,46,50,43,49,51].map(a => ({art:a, steps:blankSteps(T)})),
+    tracks:[
+      {id:1, name:'NES Pulse Lead', preset:'nesPulse', color:TRACK_COLORS[0], vol:0.7, mute:false, notes:[]},
+      {id:2, name:'NES Triangle Bass', preset:'nesTri', color:TRACK_COLORS[1], vol:0.8, mute:false, notes:[]},
+      {id:3, name:'SNES Strings', preset:'snesStr', color:TRACK_COLORS[2], vol:0.6, mute:false, notes:[]},
+      {id:4, name:'SNES Crystal Bell', preset:'snesBell', color:TRACK_COLORS[3], vol:0.6, mute:false, notes:[]},
+    ]};
+}
+function demoSong(){
+  const s = newSong(); s.measures = 2; const T = 32;
+  s.drumRows.forEach(r => r.steps = blankSteps(T));
+  const set = (art, steps, v=100) => { const r = s.drumRows.find(r => r.art === art); steps.forEach(i => r.steps[i] = v); };
+  set(36,[0,8,10,16,24,26],110); set(38,[4,12,20],105);
+  for (let i = 0; i < 28; i += 2) s.drumRows[2].steps[i] = (i % 4 === 0) ? 100 : 72;
+  set(46,[30],90); set(50,[28,29],100); set(43,[30,31],105); set(49,[0],95);
+  const N = (id, arr, v=96) => s.tracks.find(t => t.id === id).notes.push(...arr.map(([p,st,l]) => ({p, s:st, l, v})));
+  N(1,[[69,0,2],[72,2,2],[76,4,4],[74,8,2],[72,10,2],[71,12,4],[72,16,2],[69,18,2],[77,20,4],[76,24,4],[74,28,2],[71,30,2]],92);
+  N(2,[[45,0,2],[45,3,1],[52,6,2],[45,8,2],[43,11,1],[45,12,4],[41,16,2],[41,19,1],[48,22,2],[43,24,2],[43,27,1],[47,28,4]],110);
+  N(3,[[57,0,16],[60,0,16],[64,0,16],[53,16,8],[57,16,8],[60,16,8],[55,24,8],[59,24,8],[62,24,8]],70);
+  N(4,[[88,6,2],[84,14,2],[89,22,2],[86,30,2]],70);
+  return s;
+}
+
+/* ---- Built-in demo beats ----
+   Each demo is written in a compact text form so it is easy to read and add more:
+   drums: [GM note, pattern] where each pattern is one string per bar (16 steps, repeats if shorter list):
+          X = 120, x = 105, o = 85, . = 60 (ghost), - = rest. Spaces are ignored.
+   parts: one entry per instrument track, in order [lead, bass, strings, bell]. Each bar is a string of
+          tokens "NOTE/len" (len in 16th steps; chords as C4+E4+G4/16; r/len is a rest). Each bar must total 16. */
+const NOTE_IX = {C:0, D:2, E:4, F:5, G:7, A:9, B:11};
+function noteNum(t){
+  const m = /^([A-G])([#b]?)(-?\d)$/.exec(t); if (!m) throw Error('Demo: bad note ' + t);
+  return 12 * (+m[3] + 1) + NOTE_IX[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+}
+function parseBar(str, s0, v){
+  const out = []; let s = s0;
+  for (const tok of str.trim().split(/\s+/)){
+    const [ns, ls] = tok.split('/'), l = +ls;
+    if (ns !== 'r') for (const n of ns.split('+')) out.push({p:noteNum(n), s, l, v});
+    s += l;
+  }
+  if (s - s0 !== 16) throw Error(`Demo: bar "${str}" is ${s - s0} steps, not 16`);
+  return out;
+}
+function buildDemo(d){
+  const s = newSong(), T = d.bars * 16, V = {X:120, x:105, o:85, '.':60};
+  Object.assign(s, {bpm:d.bpm, kit:d.kit, measures:d.bars, key:d.key ?? -1, keyOnly:false, startStep:0});
+  s.drumRows = d.drums.map(([art, pat]) => {
+    const bars = Array.isArray(pat) ? pat : [pat];
+    const str = Array.from({length:d.bars}, (_, i) => bars[i % bars.length]).join('').replace(/\s/g, '');
+    if (str.length !== T) throw Error(`Demo: drum row ${art} is ${str.length} steps, not ${T}`);
+    return {art, steps:Array.from(str, c => V[c] || 0)};
+  });
+  d.parts.forEach((part, i) => {
+    const t = s.tracks[i]; if (!part) return;
+    if (part.vol != null) t.vol = part.vol;
+    t.notes = part.bars.flatMap((b, bi) => parseBar(b, bi * 16, part.v));
+  });
+  return s;
+}
+const DEMOS = [
+  {name:'Original groove (A minor)', make:demoSong},
+
+  // Fast, sunny run: IV–V–iii–vi in D major with an octave-jumping bass
+  {name:'Sunny Loop Sprint', make:() => buildDemo({bpm:152, kit:'tight', bars:4, key:2,
+    drums:[
+      [36, ['x-----x-x-----x-','x-----x-x-----x-','x-----x-x-----x-','x-----x-x-------']],
+      [38, ['----x-------x---','----x-------x---','----x-------x---','----x-----x-----']],
+      [42, ['x-o-x-o-x-o-x---','x-o-x-o-x-o-x-o-','x-o-x-o-x-o-x---','x-o-x-o-x-o-----']],
+      [46, ['--------------o-','----------------','--------------o-','----------------']],
+      [50, ['----------------','----------------','----------------','------------xx--']],
+      [43, ['----------------','----------------','----------------','--------------Xx']],
+      [49, ['X---------------','----------------','----------------','----------------']],
+    ],
+    parts:[
+      {v:94, bars:['r/2 B4/1 D5/1 G5/3 F#5/1 G5/2 A5/2 B5/4',
+                   'A5/3 G5/1 E5/2 C#5/2 E5/2 A5/4 G5/2',
+                   'F#5/3 E5/1 C#5/2 A4/2 C#5/2 F#5/2 A5/2 E5/2',
+                   'D5/2 F#5/2 B5/3 A5/1 F#5/2 A5/2 B5/2 C#6/2']},
+      {v:110, vol:0.85, bars:['G2/3 G3/1 G2/2 D3/2 G2/1 G2/1 B2/2 D3/2 E3/2',
+                   'A2/3 A3/1 A2/2 E3/2 A2/1 A2/1 C#3/2 E3/2 G3/2',
+                   'F#2/3 F#3/1 F#2/2 C#3/2 F#2/1 F#2/1 A2/2 C#3/2 E3/2',
+                   'B2/3 B3/1 B2/2 F#3/2 B2/1 B2/1 A2/2 B2/2 C#3/2']},
+      {v:62, vol:0.5, bars:['G3+B3+D4/16','A3+C#4+E4/16','F#3+A3+C#4/16','F#3+B3+D4/16']},
+      {v:70, bars:['r/14 D6/2','r/14 E6/2','r/14 C#6/2','r/12 F#6/2 D6/2']},
+    ]})},
+
+  // Late-night arcade funk: Bbmaj7–Am7–Gm7–C7 in F major, 808 kit, offbeat bell stabs
+  {name:'Neon Arcade Night', make:() => buildDemo({bpm:128, kit:'e808', bars:4, key:5,
+    drums:[
+      [36, ['x-----x-x-----x-','x-----x-x--x----','x-----x-x-----x-','x-----x-x--x--x-']],
+      [38, '----x-------x---'],
+      [42, 'x.o.x.o.x.o.x.o.'],
+      [46, ['------o---------','------o-------o-']],
+      [51, '----------------'],
+      [53, ['----------------','----------------','----------------','------------o-o-']],
+      [49, ['X---------------','----------------','----------------','----------------']],
+    ],
+    parts:[
+      {v:90, bars:['D5/1 F5/2 A5/3 G5/1 F5/1 D5/2 C5/2 D5/4',
+                   'r/2 C5/1 E5/2 G5/3 E5/2 C5/2 A4/4',
+                   'Bb4/1 D5/2 F5/3 E5/1 F5/1 G5/2 Bb5/2 A5/4',
+                   'G5/2 E5/2 C5/2 Bb4/2 G4/2 Bb4/2 C5/2 E5/2']},
+      {v:108, vol:0.85, bars:['Bb2/2 r/1 Bb2/1 F3/2 Bb2/2 r/2 A3/2 Bb3/2 F3/2',
+                   'A2/2 r/1 A2/1 E3/2 A2/2 r/2 G3/2 A3/2 E3/2',
+                   'G2/2 r/1 G2/1 D3/2 G2/2 r/2 F3/2 G3/2 D3/2',
+                   'C3/2 r/1 C3/1 G3/2 C3/2 Bb2/2 A2/2 G2/2 E2/2']},
+      {v:58, vol:0.45, bars:['Bb3+D4+F4+A4/16','A3+C4+E4+G4/16','G3+Bb3+D4+F4/16','G3+Bb3+C4+E4/16']},
+      {v:76, vol:0.55, bars:['r/2 D6+F6+A6/1 r/5 D6+F6+A6/1 r/7',
+                   'r/2 C6+E6+G6/1 r/5 C6+E6+G6/1 r/7',
+                   'r/2 Bb5+D6+F6/1 r/5 Bb5+D6+F6/1 r/7',
+                   'r/2 Bb5+E6+G6/1 r/5 Bb5+E6+G6/1 r/3 C6+E6+G6/2 r/2']},
+    ]})},
+
+  // Tense boss fight: driving E-minor riff with a chromatic leading tone (no song key, so it stays chromatic)
+  {name:'Rooftop Boss Alarm', make:() => buildDemo({bpm:168, kit:'rock', bars:4, key:-1,
+    drums:[
+      [36, ['x--x--x-x--x--x-','x--x--x-x--x--x-','x--x--x-x--x--x-','x--x--x-x-------']],
+      [38, ['----x-------x---','----x-------x---','----x-------x---','----x-------xxxX']],
+      [51, ['o-o-o-o-o-o-o-o-','o-o-o-o-o-o-o-o-','o-o-o-o-o-o-o-o-','o-o-o-o-o-o-----']],
+      [42, '----------------'],
+      [50, ['----------------','----------------','----------------','--------xx------']],
+      [43, ['----------------','----------------','----------------','----------xx----']],
+      [49, ['X---------------','----------------','X---------------','----------------']],
+      [52, ['----------------','----------------','----------------','X---------------']],
+    ],
+    parts:[
+      {v:96, bars:['E5/2 G5/2 B5/2 E6/3 D#6/1 E6/2 B5/2 G5/2',
+                   'F#5/2 A5/2 G5/2 F#5/2 E5/4 B4/4',
+                   'C5/2 E5/2 G5/2 C6/3 B5/1 A5/2 G5/2 E5/2',
+                   'D#5/3 F#5/3 A5/2 B5/4 A5/2 F#5/2']},
+      {v:112, vol:0.85, bars:['E2/2 E2/2 E3/2 E2/2 E2/2 D3/2 E2/2 G2/2',
+                   'E2/2 E2/2 E3/2 E2/2 E2/2 D3/2 E2/2 G2/2',
+                   'C2/2 C2/2 C3/2 C2/2 D2/2 D2/2 D3/2 D2/2',
+                   'B1/2 B1/2 B2/2 B1/2 B1/2 A2/2 B1/2 D#2/2']},
+      {v:64, vol:0.5, bars:['E3+G3+B3/16','E3+G3+B3/16','C3+E3+G3/8 D3+F#3+A3/8','B2+D#3+F#3/16']},
+      {v:72, vol:0.5, bars:['E6/1 r/1 E6/1 r/13','E6/1 r/1 E6/1 r/13','E6/1 r/1 E6/1 r/13','D#6/1 r/1 D#6/1 r/1 D#6/1 r/1 D#6/1 r/9']},
+    ]})},
+
+  // Shimmering cave: half-time groove in E major, bell arpeggios, slow lead, SNES echo
+  {name:'Crystal Cave Groove', make:() => buildDemo({bpm:108, kit:'snes', bars:4, key:4,
+    drums:[
+      [36, ['x-------x-x-----','x-------x-x-----','x-------x-x-----','x-------x-x---x-']],
+      [38, '--------x-------'],
+      [42, 'o-.-o-.-o-.-o-.-'],
+      [46, ['----------------','--------------o-']],
+      [55, ['----------------','----------------','----------------','--------------x-']],
+      [49, ['X---------------','----------------','----------------','----------------']],
+    ],
+    parts:[
+      {v:84, vol:0.5, bars:['r/4 B5/4 G#5/2 A5/2 B5/4',
+                   'E5/8 r/2 F#5/2 G#5/4',
+                   'A5/6 G#5/2 F#5/4 E5/4',
+                   'D#5/8 F#5/4 B4/4']},
+      {v:104, vol:0.85, bars:['E2/4 r/2 E2/2 B2/4 G#2/2 B2/2',
+                   'C#2/4 r/2 C#2/2 G#2/4 E2/2 G#2/2',
+                   'A1/4 r/2 A1/2 E2/4 C#2/2 E2/2',
+                   'B1/4 r/2 B1/2 F#2/4 D#2/2 F#2/2']},
+      {v:60, vol:0.55, bars:['E3+G#3+B3/16','C#3+E3+G#3/16','A2+C#3+E3/16','B2+D#3+F#3/16']},
+      {v:74, vol:0.6, bars:['E5/2 G#5/2 B5/2 E6/2 B5/2 G#5/2 E5/2 B4/2',
+                   'C#5/2 E5/2 G#5/2 C#6/2 G#5/2 E5/2 C#5/2 G#4/2',
+                   'A4/2 C#5/2 E5/2 A5/2 E5/2 C#5/2 A4/2 E4/2',
+                   'B4/2 D#5/2 F#5/2 B5/2 F#5/2 D#5/2 B4/2 F#4/2']},
+    ]})},
+];
+const totalSteps = () => song.measures * 16;
+const stepDur = () => 60 / song.bpm / 4;
+const selTrack = () => ui.sel === 'drum' ? null : song.tracks.find(t => t.id === ui.sel);
+
+let saveT = 0;
+function save(){ clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(STORE, JSON.stringify(song)); } catch(e){} }, 300); }
+function pushUndo(){ undoStack.push(JSON.stringify(song)); if (undoStack.length > 100) undoStack.shift(); }
+function undo(){
+  if (!undoStack.length) return toast('Nothing to undo');
+  song = JSON.parse(undoStack.pop()); fixSel(); renderAll(); save();
+}
+function fixSel(){
+  if (ui.sel !== 'drum' && !song.tracks.some(t => t.id === ui.sel)) ui.sel = 'drum';
+  ui.velRow = clamp(ui.velRow, 0, Math.max(0, song.drumRows.length - 1));
+  song.startStep = clamp(song.startStep || 0, 0, totalSteps() - 1);
+  if (!(song.key >= 0 && song.key <= 11)){ song.key = -1; song.keyOnly = false; }
+  if (keyOnly()) ui.selNote = snapToKey(ui.selNote);
+  ui.selObj = null;
+  clampLoop();
+}
+/* ---- Loop range: song.loop = [firstBar, lastBar] (0-based, inclusive) or null for the whole song ---- */
+function clampLoop(){
+  const lp = song.loop, m = song.measures;
+  if (!Array.isArray(lp) || !(lp[0] >= 0) || !(lp[1] >= lp[0]) || lp[0] >= m) song.loop = null;
+  else song.loop = [Math.floor(lp[0]), Math.min(Math.floor(lp[1]), m - 1)];
+}
+function loopRange(){ const T = totalSteps(), lp = song.loop; return lp ? [lp[0] * 16, Math.min(T, (lp[1] + 1) * 16)] : [0, T]; }
+const barsText = lp => lp[0] === lp[1] ? `bar ${lp[0] + 1}` : `bars ${lp[0] + 1}–${lp[1] + 1}`;
+function setLoop(lp){
+  if (JSON.stringify(lp || null) === JSON.stringify(song.loop || null)) return;
+  song.loop = lp; syncLoop(); draw(); save();
+}
+function syncLoop(){
+  const c = $('#loopChip'); c.style.display = song.loop ? '' : 'none';
+  if (song.loop) c.textContent = `⟲ ${barsText(song.loop)} ✕`;
+}
+function validSong(s){ return s && Array.isArray(s.drumRows) && Array.isArray(s.tracks) && s.measures >= 1 && s.bpm > 0; }
+
+/* ================= Audio engine ================= */
+const coeffCache = {};
+const WAVES = {
+  pulse25: x => x < 0.25 ? 1 : -1,
+  tri: x => { const q = Math.floor(x * 32) % 32; const v = q < 16 ? q : 31 - q; return v / 7.5 - 1; }, // 4-bit stepped triangle (NES)
+};
+function fourier(fn, H = 96, S = 2048){
+  const re = new Float32Array(H + 1), im = new Float32Array(H + 1);
+  for (let k = 1; k <= H; k++){
+    let a = 0, b = 0;
+    for (let i = 0; i < S; i++){ const x = i / S, y = fn(x), ph = 2 * Math.PI * k * x; a += y * Math.cos(ph); b += y * Math.sin(ph); }
+    re[k] = 2 * a / S; im[k] = 2 * b / S;
+  }
+  return [re, im];
+}
+function getWave(G, name){
+  if (!G.waves[name]){ if (!coeffCache[name]) coeffCache[name] = fourier(WAVES[name]); G.waves[name] = G.ctx.createPeriodicWave(coeffCache[name][0], coeffCache[name][1]); }
+  return G.waves[name];
+}
+function noiseBuf(G, kind){
+  if (G.bufs[kind]) return G.bufs[kind];
+  const sr = G.ctx.sampleRate, len = sr * 2, buf = G.ctx.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  if (kind === 'white'){ for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
+  else { // NES LFSR noise: 'nes' long mode, 'nesS' short (metallic) mode
+    const tap = kind === 'nesS' ? 6 : 1, hold = kind === 'nesS' ? 3 : 2; let reg = 1, out = 1;
+    for (let i = 0; i < len; i++){
+      if (i % hold === 0){ const fb = (reg & 1) ^ ((reg >> tap) & 1); reg = (reg >> 1) | (fb << 14); out = (reg & 1) ? -0.8 : 0.8; }
+      d[i] = out;
+    }
+  }
+  return (G.bufs[kind] = buf);
+}
+function noiseSrc(G, kind, rate = 1){ const s = G.ctx.createBufferSource(); s.buffer = noiseBuf(G, kind); s.playbackRate.value = rate; return s; }
+function envGain(c, t, peak, dec, atk = 0.001){
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(Math.max(peak, 0.0002), t + atk);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + atk + dec); return g;
+}
+function filt(c, type, f, Q = 0.7){ const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = Q; return b; }
+function chain(...n){ for (let i = 0; i < n.length - 1; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; }
+function metalBank(G, t, end, mul = 1){
+  const c = G.ctx, sum = c.createGain(); sum.gain.value = 0.18;
+  for (const f of [205.3, 304.4, 369.6, 522.7, 540, 800]){ const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f * 1.7 * mul; o.connect(sum); o.start(t); o.stop(end); }
+  return sum;
+}
+function buildGraph(c){
+  const G = {ctx:c, waves:{}, bufs:{}, tracks:new Map(), choke:null};
+  G.comp = c.createDynamicsCompressor(); G.comp.threshold.value = -10; G.comp.ratio.value = 4; G.comp.knee.value = 6; G.comp.attack.value = 0.003; G.comp.release.value = 0.2;
+  G.master = c.createGain(); G.master.gain.value = 0.9; G.master.connect(G.comp); G.comp.connect(c.destination);
+  // SNES-style echo bus
+  G.echoIn = c.createGain(); G.delay = c.createDelay(2); G.fb = c.createGain(); G.fb.gain.value = 0.38;
+  G.echoLP = filt(c, 'lowpass', 2800); G.echoOut = c.createGain(); G.echoOut.gain.value = 0.55;
+  G.echoIn.connect(G.delay); G.delay.connect(G.echoLP); G.echoLP.connect(G.fb); G.fb.connect(G.delay); G.echoLP.connect(G.echoOut); G.echoOut.connect(G.master);
+  // drum bus
+  G.drumIn = c.createGain(); G.drumLP = filt(c, 'lowpass', 18000); G.drumEcho = c.createGain();
+  G.drumIn.connect(G.drumLP); G.drumLP.connect(G.master); G.drumLP.connect(G.drumEcho); G.drumEcho.connect(G.echoIn);
+  return G;
+}
+function trackNodes(G, tr){
+  let n = G.tracks.get(tr.id);
+  if (!n){ const g = G.ctx.createGain(), e = G.ctx.createGain(); g.connect(G.master); g.connect(e); e.connect(G.echoIn); n = {g, e}; G.tracks.set(tr.id, n); }
+  return n;
+}
+const trackOut = (G, tr) => trackNodes(G, tr).g;
+function applyMix(G){
+  if (!G) return;
+  const kit = KITS[song.kit] || KITS.rock;
+  G.drumIn.gain.value = song.drumMute ? 0 : song.drumVol;
+  G.drumLP.frequency.value = kit.lp; G.drumEcho.gain.value = kit.echo;
+  G.delay.delayTime.value = Math.min(1.5, stepDur() * 3);
+  for (const tr of song.tracks){ const n = trackNodes(G, tr); n.g.gain.value = tr.mute ? 0 : tr.vol; n.e.gain.value = (PRESETS[tr.preset] || PRESETS.nesPulse).echo; }
+}
+
+/* ---- Drum synthesis ---- */
+function playDrum(G, art, t, vel, K){
+  const c = G.ctx, out = G.drumIn, A = velAmp(vel), a = ART[art]; if (!a) return;
+  const v = a.v, wn = K.nes ? 'nes' : 'white';
+  const osc = (type, f) => { const o = c.createOscillator(); if (type === 'tri8') o.setPeriodicWave(getWave(G, 'tri')); else o.type = type; o.frequency.setValueAtTime(f, t); return o; };
+  const run = (node, dur) => { node.start(t); node.stop(t + dur); };
+  switch (v){
+    case 'kick': {
+      const o = osc(K.nes ? 'tri8' : 'sine', K.kf0); o.frequency.exponentialRampToValueAtTime(K.kf1, t + K.ksw);
+      chain(o, envGain(c, t, A, K.kdec), out); run(o, K.kdec + 0.05);
+      if (K.kclick){ const n = noiseSrc(G, wn); chain(n, filt(c, 'highpass', 2500), envGain(c, t, A * 0.35 * K.kclick, 0.012), out); run(n, 0.05); }
+      break; }
+    case 'snare': case 'rimshot': {
+      const rim = v === 'rimshot', tone = K.sTone * (rim ? 1.25 : 1);
+      const n = noiseSrc(G, wn, K.nes ? 0.5 : 1);
+      chain(n, filt(c, 'highpass', K.sHP), envGain(c, t, A * (rim ? 0.7 : 0.55), K.sNdec * (rim ? 0.8 : 1)), out); run(n, K.sNdec + 0.1);
+      const o = osc(K.nes ? 'square' : 'triangle', tone * 1.4); o.frequency.exponentialRampToValueAtTime(tone, t + 0.04);
+      chain(o, envGain(c, t, A * K.sMix * (K.nes ? 0.25 : 0.7), 0.09), out); run(o, 0.15);
+      if (K.metal){ const o2 = osc('sine', 330); chain(o2, envGain(c, t, A * 0.3, 0.07), out); run(o2, 0.12); }
+      if (rim){ const o3 = osc('square', 1800); chain(o3, envGain(c, t, A * 0.18, 0.015), out); run(o3, 0.04); }
+      break; }
+    case 'stick': {
+      const o = osc(K.nes ? 'square' : 'triangle', 1650); o.frequency.exponentialRampToValueAtTime(900, t + 0.03);
+      chain(o, envGain(c, t, A * (K.nes ? 0.25 : 0.6), 0.04), out); run(o, 0.08);
+      const n = noiseSrc(G, wn); chain(n, filt(c, 'bandpass', 3000, 1.5), envGain(c, t, A * 0.3, 0.02), out); run(n, 0.05);
+      break; }
+    case 'hhc': case 'hhp': case 'hho': {
+      const open = v === 'hho', dec = (open ? 0.45 : v === 'hhp' ? 0.035 : 0.06) * K.hatDec, amp = A * (v === 'hhp' ? 0.28 : 0.42), end = t + dec + 0.1;
+      if (!open && G.choke){ G.choke.gain.setTargetAtTime(0, t, 0.008); G.choke = null; }
+      let s;
+      if (K.metal) s = metalBank(G, t, end, 1);
+      else { s = noiseSrc(G, K.nes ? 'nesS' : 'white'); s.start(t); s.stop(end); }
+      const g = envGain(c, t, amp, dec);
+      chain(s, filt(c, 'highpass', K.hatHP), g);
+      if (open){ const ch = c.createGain(); g.connect(ch); ch.connect(out); G.choke = ch; } else g.connect(out);
+      break; }
+    case 'tom1': case 'tom2': case 'tom3': case 'tom4': case 'tom5': case 'tom6': {
+      const f = TOM_F[v] * K.tomMul, o = osc(K.nes ? 'tri8' : 'sine', f * 1.6);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.08);
+      chain(o, envGain(c, t, A * 0.8, K.tomDec), out); run(o, K.tomDec + 0.05);
+      const n = noiseSrc(G, wn); chain(n, filt(c, 'lowpass', 2500), envGain(c, t, A * 0.15, 0.04), out); run(n, 0.08);
+      break; }
+    default: { // cymbals
+      const P = {crash:{hp:4500,dec:1.7,amt:0.32,m:0.5}, crash2:{hp:4000,dec:2.0,amt:0.32,m:0.5}, splash:{hp:6500,dec:0.7,amt:0.3,m:0.4},
+                 china:{hp:2500,dec:1.3,amt:0.34,m:0.6,bp:3200}, ride:{hp:6000,dec:1.4,amt:0.1,m:0.7}, bell:{hp:5000,dec:1.1,amt:0.05,m:1}}[v];
+      const dec = P.dec * K.cymDec, end = t + dec + 0.1;
+      const n = noiseSrc(G, wn, K.nes ? 0.7 : 1);
+      let last = chain(n, filt(c, 'highpass', P.hp));
+      if (P.bp) last = chain(last, filt(c, 'bandpass', P.bp, 1.2));
+      chain(last, envGain(c, t, A * P.amt, dec), out); n.start(t); n.stop(end);
+      if (!K.nes){
+        const m = metalBank(G, t, end, v === 'bell' ? 1.6 : 1.2);
+        chain(m, filt(c, 'bandpass', 8000, 0.8), envGain(c, t, A * 0.5 * P.m, dec * 0.8), out);
+      }
+      if (v === 'ride' || v === 'bell'){
+        for (const f of v === 'bell' ? [2350, 3520] : [4200]){ const o = osc(K.nes ? 'square' : 'sine', f); chain(o, envGain(c, t, A * (v === 'bell' ? 0.18 : 0.06), dec * 0.7), out); run(o, dec); }
+      }
+    }
+  }
+}
+
+/* ---- Synth voices ---- */
+function makeVoice(G, preset, p, t, vel, out){
+  const c = G.ctx, f = mtof(p), A = velAmp(vel), env = c.createGain(), src = [];
+  let atk, peak, sus, dtau, rtau;
+  env.gain.setValueAtTime(0, t);
+  if (preset === 'nesTri'){
+    const o = c.createOscillator(); o.setPeriodicWave(getWave(G, 'tri')); o.frequency.value = f; o.connect(env); src.push(o);
+    atk = 0.003; peak = 0.42 * (0.45 + 0.55 * A); sus = 1; dtau = 1; rtau = 0.015;
+  } else if (preset === 'snesStr'){
+    const lp = filt(c, 'lowpass', 900 + 2600 * A, 0.6); lp.connect(env);
+    for (const d of [-9, 0, 9]){ const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(lp); src.push(o); }
+    atk = 0.14; peak = 0.09 * (0.3 + 0.7 * A); sus = 0.85; dtau = 0.6; rtau = 0.35;
+  } else if (preset === 'snesBell'){
+    const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain();
+    car.frequency.value = f; mod.frequency.value = f * 3.5;
+    mg.gain.setValueAtTime(f * 2.5 * (0.4 + 0.6 * A), t); mg.gain.exponentialRampToValueAtTime(f * 0.15 + 1, t + 1.2);
+    mod.connect(mg); mg.connect(car.frequency); car.connect(env);
+    const o2 = c.createOscillator(), g2 = c.createGain(); o2.frequency.value = f * 2; g2.gain.value = 0.25; o2.connect(g2); g2.connect(env);
+    src.push(car, mod, o2);
+    atk = 0.002; peak = 0.28 * A; sus = 0; dtau = 0.5; rtau = 0.25;
+  } else { // nesPulse
+    const o = c.createOscillator(); o.setPeriodicWave(getWave(G, 'pulse25')); o.frequency.value = f;
+    const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 5.5;
+    lg.gain.setValueAtTime(0, t); lg.gain.setValueAtTime(0, t + 0.18); lg.gain.linearRampToValueAtTime(f * 0.007, t + 0.5);
+    lfo.connect(lg); lg.connect(o.frequency); o.connect(env); src.push(o, lfo);
+    atk = 0.004; peak = 0.2 * A; sus = 0.7; dtau = 0.3; rtau = 0.04;
+  }
+  env.gain.linearRampToValueAtTime(peak, t + atk);
+  env.gain.setTargetAtTime(peak * sus, t + atk, dtau);
+  env.connect(out);
+  src.forEach(s => s.start(t));
+  let done = false;
+  return { release(tr){ if (done) return; done = true; tr = Math.max(tr, t + atk); env.gain.setTargetAtTime(0, tr, rtau); src.forEach(s => { try { s.stop(tr + rtau * 8); } catch(e){} }); } };
+}
+function click(G, t, accent){
+  const o = G.ctx.createOscillator(); o.frequency.value = accent ? 1760 : 1100;
+  chain(o, envGain(G.ctx, t, accent ? 0.3 : 0.18, 0.03), G.master); o.start(t); o.stop(t + 0.06);
+}
+function scheduleStep(G, step, t, metro){
+  if (metro && step % 4 === 0) click(G, t, ((step % 16) + 16) % 16 === 0);
+  if (step < 0) return;
+  const kit = KITS[song.kit] || KITS.rock, sd = stepDur();
+  if (!song.drumMute) for (const r of song.drumRows){ const v = r.steps[step]; if (v) playDrum(G, r.art, t, v, kit); }
+  for (const tr of song.tracks){
+    if (tr.mute) continue;
+    const out = trackOut(G, tr);
+    for (const n of tr.notes) if (Math.floor(n.s) === step){ const t0 = t + (n.s - step) * sd; makeVoice(G, tr.preset, n.p, t0, n.v, out).release(t0 + n.l * sd); }
+  }
+}
+
+/* ---- Live context & transport ---- */
+let actx = null, LG = null;
+function ensureAudio(){
+  if (!actx){ const AC = window.AudioContext || window.webkitAudioContext; actx = new AC({latencyHint:'interactive'}); LG = buildGraph(actx); applyMix(LG); }
+  if (actx.state === 'suspended') actx.resume();
+}
+const now = () => actx.currentTime - (actx.outputLatency || 0);
+let playing = false, timer = 0, curStep = 0, nextT = 0, songT0 = 0, startT = 0, countLeft = 0;
+function play(){
+  ensureAudio(); if (playing) return;
+  playing = true; const sd = stepDur();
+  nextT = actx.currentTime + 0.08;
+  const [R0, R1] = loopRange(), st = clamp(song.startStep || 0, 0, totalSteps() - 1);
+  curStep = st >= R0 && st < R1 ? st : R0;                     // start at the start marker (or the loop start if the marker is outside the loop)
+  countLeft = (ui.rec && ui.countIn) ? 16 : 0;                 // one bar of count-in clicks
+  startT = nextT + countLeft * sd; songT0 = startT - curStep * sd;
+  timer = setInterval(tick, 20); tick(); syncTransport();
+}
+function tick(){
+  const sd = stepDur(), [R0, R1] = loopRange();
+  while (nextT < actx.currentTime + 0.12){
+    if (countLeft > 0){
+      if (countLeft % 4 === 0) click(LG, nextT, countLeft === 16);
+      countLeft--; nextT += sd; continue;
+    }
+    if (curStep >= R1 || curStep < R0) curStep = R0;            // wrap at the end of the loop (or song)
+    scheduleStep(LG, curStep, nextT, ui.metro);
+    songT0 = nextT - curStep * sd;
+    nextT += sd; curStep++;
+  }
+}
+function posAt(t){
+  if (t < startT - stepDur() * 0.5) return null;
+  const [R0, R1] = loopRange(), n = R1 - R0, raw = (t - songT0) / stepDur();
+  return R0 + (((raw - R0) % n) + n) % n;
+}
+function stop(){
+  if (!playing) return;
+  const p = posAt(now());
+  for (const h of recHeld.values()) finishRec(h, p);
+  recHeld.clear();
+  playing = false; clearInterval(timer); ui.rec = false;
+  $('#ph').style.display = 'none'; syncTransport(); $('#pos').textContent = '';
+  scrollToBar(Math.floor((song.startStep || 0) / 16)); draw(); // back to the start marker's bar
+}
+function togglePlay(){ playing ? stop() : play(); }
+function syncTransport(){
+  $('#btnPlay').textContent = playing ? '■ Stop' : '▶ Play';
+  $('#btnPlay').classList.toggle('on', playing);
+  $('#btnRec').classList.toggle('on', ui.rec);
+  $('#btnMetro').classList.toggle('on', ui.metro);
+  $('#btnCount').classList.toggle('on', ui.countIn);
+}
+
+/* ================= Input: notes from MIDI / keys / screen ================= */
+const live = new Map();     // note -> voice
+const recHeld = new Map();  // note -> {tr,p,s,v}
+function noteOn(p, v, opts = {}){
+  ensureAudio();
+  const ch = opts.ch == null ? -1 : opts.ch;
+  if (ch === 9 || ui.sel === 'drum'){
+    let ri = song.drumRows.findIndex(r => r.art === p);
+    if (!ART[p]) return;
+    if (ri < 0 && ui.rec && playing){ song.drumRows.push({art:p, steps:blankSteps(totalSteps())}); ri = song.drumRows.length - 1; if (ui.sel === 'drum') layout(); }
+    playDrum(LG, p, actx.currentTime, v, KITS[song.kit] || KITS.rock);
+    if (ri >= 0 && ui.rec && playing){
+      const pos = posAt(now());
+      if (pos != null){ const T = totalSteps(), q = Math.max(1, ui.quant); const st = (Math.round(pos / q) * q) % T; song.drumRows[ri].steps[st] = v; draw(); save(); }
+    }
+    return;
+  }
+  const tr = selTrack(); if (!tr) return;
+  if (live.has(p)) live.get(p).release(actx.currentTime);
+  live.set(p, makeVoice(LG, tr.preset, p, actx.currentTime, v, trackOut(LG, tr)));
+  keyVis(p, true);
+  setSelNote(p, !!opts.screen);
+  if (ui.rec && playing){ const pos = posAt(now()); if (pos != null) recHeld.set(p, {tr, p, s:pos, v}); }
+}
+function noteOff(p){
+  const vc = live.get(p); if (vc){ vc.release(actx.currentTime); live.delete(p); }
+  keyVis(p, false);
+  const h = recHeld.get(p); if (h){ recHeld.delete(p); finishRec(h, playing ? posAt(now()) : null); }
+}
+function finishRec(h, pos){
+  const T = totalSteps(); if (pos == null) pos = h.s + 1;
+  let len = pos - h.s; if (len <= 0) len += T;
+  let s = h.s, l = len; const q = ui.quant;
+  if (q > 0){ s = Math.round(s / q) * q; l = Math.max(1, Math.round(l)); }
+  else { s = Math.round(s * 1000) / 1000; l = Math.max(0.25, Math.round(l * 1000) / 1000); }
+  s = ((s % T) + T) % T; if (s + l > T) l = T - s;
+  h.tr.notes.push({p:h.p, s, l, v:h.v}); draw(); save();
+}
+function releaseAll(){ for (const p of [...live.keys()]) noteOff(p); }
+
+// Computer keyboard
+const KEYMAP = {z:0,s:1,x:2,d:3,c:4,v:5,g:6,b:7,h:8,n:9,j:10,m:11,',':12,l:13,'.':14,';':15,'/':16,
+                q:12,'2':13,w:14,'3':15,e:16,r:17,'5':18,t:19,'6':20,y:21,'7':22,u:23,i:24,'9':25,o:26,'0':27,p:28};
+const DRUM_KEYS = ['a','s','d','f','g','h','j','k','l',';','q','w','e','r','t','y'];
+const heldKeys = {};
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input[type=number],input[type=text],textarea')) return;
+  ensureAudio();
+  if (e.ctrlKey || e.metaKey){ if (e.key.toLowerCase() === 'z'){ e.preventDefault(); undo(); } return; }
+  if (e.code === 'Space'){ e.preventDefault(); togglePlay(); return; }
+  if ((e.key === 'Delete' || e.key === 'Backspace') && ui.selObj && selTrack()){ e.preventDefault(); deleteNote(selTrack(), ui.selObj); return; }
+  if (e.repeat || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === '-' || k === '='){ ui.kbBase = clamp(ui.kbBase + (k === '=' ? 12 : -12), 12, 96); $('#kbOct').textContent = 'Z = ' + nn(ui.kbBase); toast('Computer keyboard: Z = ' + nn(ui.kbBase)); return; }
+  if (ui.sel === 'drum'){
+    const i = DRUM_KEYS.indexOf(k);
+    if (i >= 0 && i < song.drumRows.length){ heldKeys[k] = -1; noteOn(song.drumRows[i].art, ui.vel); }
+    return;
+  }
+  const off = KEYMAP[k];
+  if (off !== undefined){ const p = ui.kbBase + off; heldKeys[k] = p; noteOn(p, ui.vel); e.preventDefault(); }
+});
+document.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase(), p = heldKeys[k];
+  if (p != null){ delete heldKeys[k]; if (p >= 0) noteOff(p); }
+});
+window.addEventListener('blur', () => { for (const k in heldKeys) delete heldKeys[k]; releaseAll(); });
+
+/* ================= MIDI ================= */
+let midiAcc = null;
+async function initMIDI(){
+  if (!navigator.requestMIDIAccess){ $('#midiTxt').textContent = 'Web MIDI not supported (use Chrome/Edge)'; $('#midiIn').style.display = 'none'; return; }
+  try { midiAcc = await navigator.requestMIDIAccess({sysex:false}); midiAcc.onstatechange = refreshMIDI; refreshMIDI(); }
+  catch(e){ $('#midiTxt').textContent = 'MIDI blocked – allow MIDI for this page'; }
+}
+function refreshMIDI(){
+  const sel = $('#midiIn'), cur = sel.value, ins = [...midiAcc.inputs.values()];
+  sel.innerHTML = '<option value="all">All MIDI inputs</option>' + ins.map(i => `<option value="${esc(i.id)}">${esc(i.name)}</option>`).join('');
+  sel.value = ins.some(i => i.id === cur) ? cur : 'all';
+  ins.forEach(i => { i.onmidimessage = ev => onMIDI(i, ev); });
+  const n = ins.filter(i => i.state === 'connected').length;
+  $('#midiDot').classList.toggle('ok', n > 0);
+  $('#midiTxt').textContent = n ? `${n} MIDI input${n > 1 ? 's' : ''}` : 'No MIDI device';
+}
+function onMIDI(input, ev){
+  const f = $('#midiIn').value; if (f !== 'all' && f !== input.id) return;
+  const [st, d1, d2] = ev.data, type = st & 0xF0, ch = st & 0x0F;
+  if (type === 0x90 && d2 > 0) noteOn(d1, d2, {ch});
+  else if (type === 0x80 || (type === 0x90 && d2 === 0)) noteOff(d1);
+}
+
+/* ================= Editor layout & drawing ================= */
+const cv = $('#cv'), cx = cv.getContext('2d'), scroll = $('#scroll'), inner = $('#inner'), edBody = $('#edBody');
+let L = null, DPR = 1;
+function layout(){
+  const isDrum = ui.sel === 'drum', vel = ui.view === 'vel';
+  const foot = footMode();
+  const ft = $('#foot'); ft.classList.toggle('min', foot === 'none'); ft.classList.toggle('nav', foot === 'nav'); ft.classList.toggle('drum', isDrum);
+  ft.querySelectorAll('#footSeg [data-foot]').forEach(b => b.classList.toggle('on', b.dataset.foot === foot));
+  $('#noteBar').classList.toggle('hide', isDrum || vel);
+  updateNoteBar();
+  const T = totalSteps(), markH = 28, rTop = 54, rulerH = 80; // start-marker lane (0–28), loop lane (28–54), bar/beat ruler (54–80): tall for fingers
+  const availH = edBody.clientHeight - 14;
+  // Touch: the piano roll shows as many rows as fit at >= ROW_MIN px each (no vertical scrolling);
+  // swipe the note-name column (or two-finger drag) to move up/down through the range.
+  ui.nRows = clamp(Math.floor((availH - rulerH) / ROW_MIN), 4, 24);
+  renderLabels();
+  $('#labels').style.display = vel ? 'none' : '';
+  $('#labels').style.touchAction = isDrum ? 'pan-y' : 'none';
+  const availW = scroll.clientWidth;
+  const pitches = rowPitches(), rows = isDrum ? song.drumRows.length : pitches.length;
+  const rowH = clamp(Math.floor((availH - rulerH) / Math.max(1, rows)), isDrum ? 44 : 38, isDrum ? 72 : 80);
+  let cellW;
+  if (ui.fit){ // fit N bars (or the whole song) exactly to the visible width
+    const bars = ui.fit < 0 ? song.measures : Math.min(ui.fit, song.measures);
+    cellW = availW / (bars * 16);
+  } else cellW = clamp(Math.floor(availW / 16), 44, 96); // touch: one bar per screen, cells >= 44 px
+  const H = vel ? Math.max(160, availH) : rulerH + rows * rowH;
+  L = {pitches, markH, rTop, rulerH, rowH, cellW, rows, W:cellW * T, H};
+  inner.style.width = Math.max(L.W, availW) + 'px'; inner.style.height = H + 'px';
+  // labels need same row heights
+  document.querySelectorAll('#labels .lab, #labels .plab').forEach(el => el.style.height = rowH + 'px');
+  const sp = $('#labels .spc'); if (sp) sp.style.height = rulerH + 'px';
+  DPR = window.devicePixelRatio || 1;
+  const vw = scroll.clientWidth;
+  cv.width = Math.round(vw * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = vw + 'px'; cv.style.height = H + 'px';
+  $('#ph').style.height = H + 'px';
+  renderKeyboard();
+  draw();
+}
+function rr(g, x, y, w, h, r){ g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); g.fill(); }
+function draw(){
+  if (!L) return;
+  const g = cx, vw = scroll.clientWidth, H = L.H, sx = scroll.scrollLeft, T = totalSteps(), cw = L.cellW;
+  g.setTransform(DPR, 0, 0, DPR, -sx * DPR, 0);
+  g.fillStyle = '#161618'; g.fillRect(sx, 0, vw, H);
+  const c0 = Math.max(0, Math.floor(sx / cw)), c1 = Math.min(T, Math.ceil((sx + vw) / cw));
+  // ruler
+  g.fillStyle = '#101013'; g.fillRect(sx, 0, vw, L.markH);
+  g.fillStyle = ui.sel === 'drum' || ui.view === 'vel' ? '#1b1b1e' : '#22222a'; g.fillRect(sx, L.rTop, vw, L.rulerH - L.rTop);
+  g.fillStyle = '#131317'; g.fillRect(sx, L.markH, vw, L.rTop - L.markH); // loop lane
+  g.font = '13px system-ui,sans-serif'; g.textBaseline = 'middle';
+  const ry = L.rTop + (L.rulerH - L.rTop) / 2;
+  for (let c = c0; c < c1; c++){
+    if (c % 4) continue;
+    const bar = Math.floor(c / 16) + 1, beat = (c % 16) / 4 + 1, x = c * cw;
+    g.fillStyle = beat === 1 ? '#e6e6e6' : '#77777f';
+    g.fillText(beat === 1 ? String(bar) : `${bar}.${beat}`, x + 4, ry);
+    g.fillRect(x, beat === 1 ? L.rTop : L.rulerH - 6, 1, beat === 1 ? L.rulerH - L.rTop : 6);
+    g.fillStyle = '#26262b'; g.fillRect(x, L.markH - 4, 1, 4); // beat ticks in the start lane
+    if (beat === 1 && c){ g.fillStyle = '#2c2c33'; g.fillRect(x, L.markH, 1, L.rTop - L.markH); } // bar lines in the loop lane
+  }
+  if (ui.view === 'vel') drawVel(g, c0, c1); else if (ui.sel === 'drum') drawDrums(g, c0, c1); else drawPiano(g, c0, c1, sx, vw);
+  drawLoop(g, sx, vw);
+  // start marker: flag in the top lane + line down through the grid
+  const ms = song.startStep || 0, mx = ms * cw, lw = 76, lx = Math.min(mx, T * cw - lw);
+  g.fillStyle = '#f97316';
+  g.globalAlpha = 0.85; g.fillRect(mx - 1, L.markH, 3, L.H - L.markH); g.globalAlpha = 1;
+  rr(g, lx, 2, lw, L.markH - 4, 7);
+  g.fillStyle = '#111'; g.font = 'bold 13px system-ui,sans-serif';
+  g.fillText('▶ ' + stepLabel(ms), lx + 8, L.markH / 2 + 0.5);
+  drawNav();
+}
+function drawLoop(g, sx, vw){
+  const lt = L.markH, lh = L.rTop - L.markH, bw = L.cellW * 16;
+  if (!song.loop){
+    g.fillStyle = '#5a5a63'; g.font = '12px system-ui,sans-serif';
+    g.fillText('⟲ drag across bars to loop them', Math.floor(sx / bw) * bw + 8, lt + lh / 2 + 0.5);
+    return;
+  }
+  const x0 = song.loop[0] * bw, x1 = (song.loop[1] + 1) * bw;
+  g.fillStyle = 'rgba(0,0,0,.38)'; // dim the bars outside the loop
+  if (x0 > sx) g.fillRect(sx, L.rTop, x0 - sx, L.H - L.rTop);
+  if (x1 < sx + vw) g.fillRect(x1, L.rTop, sx + vw - x1, L.H - L.rTop);
+  g.fillStyle = '#14b8a6'; rr(g, x0 + 2, lt + 3, x1 - x0 - 4, lh - 6, 7);
+  g.fillStyle = '#04201f'; g.font = 'bold 13px system-ui,sans-serif';
+  g.fillText('⟲ Loop ' + barsText(song.loop), Math.max(x0, sx) + 8, lt + lh / 2 + 0.5);
+}
+function stepLabel(s){
+  const bar = Math.floor(s / 16) + 1, beat = Math.floor((s % 16) / 4) + 1, sub = s % 4;
+  return `${bar}.${beat}` + (sub ? `.${sub + 1}` : '');
+}
+function drawDrums(g, c0, c1){
+  const cw = L.cellW, rh = L.rowH, rad = Math.min(6, cw / 5);
+  song.drumRows.forEach((r, ri) => {
+    const y = L.rulerH + ri * rh, col = ROW_COLORS[ri % ROW_COLORS.length];
+    for (let c = c0; c < c1; c++){
+      const v = r.steps[c], x = c * cw;
+      if (v){ g.globalAlpha = 0.35 + 0.65 * v / 127; g.fillStyle = col; }
+      else g.fillStyle = c % 4 === 0 ? '#4a4a50' : '#2f2f34';
+      rr(g, x + 2, y + 2, cw - 4, rh - 4, rad); g.globalAlpha = 1;
+    }
+  });
+  g.fillStyle = '#0c0c0e';
+  for (let c = c0; c < c1; c++) if (c % 16 === 0 && c > 0) g.fillRect(c * cw - 1, L.rulerH, 2, L.H - L.rulerH);
+}
+function drawPiano(g, c0, c1, sx, vw){
+  const cw = L.cellW, rh = L.rowH, tr = selTrack(), top = L.pitches[0], k = hasKey();
+  L.pitches.forEach((p, i) => {
+    const y = L.rulerH + i * rh;
+    g.fillStyle = p === ui.selNote ? '#1d3b2c'
+      : k ? (!inKey(p) ? '#18181b' : degree(p) === 0 ? '#36363f' : '#2a2a2f')   // key set: shade out-of-key rows, highlight the tonic
+      : isBlack(p) ? '#202024' : '#2a2a2f';
+    g.fillRect(sx, y, vw, rh - 1);
+  });
+  for (let c = c0; c <= c1; c++){
+    g.fillStyle = c % 16 === 0 ? '#60606a' : c % 4 === 0 ? '#404048' : '#303036';
+    g.fillRect(c * cw, L.rulerH, 1, L.H - L.rulerH);
+  }
+  if (!tr) return;
+  g.font = '600 13px system-ui,sans-serif';
+  for (const n of tr.notes){
+    const x = n.s * cw, w = n.l * cw;
+    if (x > sx + vw || x + w < sx) continue;
+    g.fillStyle = tr.color; g.globalAlpha = 0.45 + 0.55 * n.v / 127;
+    // notes outside the visible range: thick markers at the top/bottom edge
+    if (n.p > top){ g.fillRect(x + 2, L.rulerH, Math.max(4, w - 4), 6); g.globalAlpha = 1; continue; }
+    const ri = n.p < ui.viewLow ? -1 : rowIndexFor(n.p);
+    if (ri < 0){ g.fillRect(x + 2, L.H - 6, Math.max(4, w - 4), 6); g.globalAlpha = 1; continue; }
+    const y = L.rulerH + ri * rh, bx = x + 2, bw = Math.max(6, w - 4), by = y + 3, bh = rh - 7;
+    rr(g, bx, by, bw, bh, 7);
+    g.globalAlpha = 1;
+    if (k && !inKey(n.p)){ // out-of-key note: red dashed outline
+      g.strokeStyle = '#ff4d4d'; g.lineWidth = 2; g.setLineDash([5, 4]);
+      g.strokeRect(bx, by, bw, bh); g.setLineDash([]);
+    }
+    const sel = n === ui.selObj;
+    if (sel){ g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(bx, by, bw, bh); }
+    if (w > 24){ // resize handle: a pill on the right edge (bigger and white when selected)
+      g.fillStyle = sel ? '#fff' : 'rgba(0,0,0,.4)';
+      rr(g, x + w - (sel ? 13 : 10), y + rh * 0.25, sel ? 7 : 4, rh * 0.5, 3);
+    }
+    if (w > 40){ g.fillStyle = '#0b0b0c'; g.fillText(nn(n.p), x + 8, y + rh / 2); }
+  }
+}
+function drawVel(g, c0, c1){
+  const cw = L.cellW, top = L.rulerH + 10, h = L.H - top - 8;
+  g.fillStyle = '#2a2a30';
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) g.fillRect(c0 * cw, Math.round(top + h * (1 - f)), (c1 - c0) * cw, 1);
+  for (let c = c0; c <= c1; c++){ g.fillStyle = c % 16 === 0 ? '#55555e' : c % 4 === 0 ? '#38383f' : '#232328'; g.fillRect(c * cw, L.rulerH, 1, L.H - L.rulerH); }
+  const items = [];
+  if (ui.sel === 'drum'){
+    const r = song.drumRows[ui.velRow], col = ROW_COLORS[ui.velRow % ROW_COLORS.length];
+    if (r) for (let c = c0; c < c1; c++) if (r.steps[c]) items.push({x:c * cw + cw * 0.2, w:cw * 0.6, v:r.steps[c], col});
+  } else {
+    const tr = selTrack();
+    if (tr) for (const n of tr.notes){ const x = n.s * cw; if (x >= (c0 - 1) * cw && x <= c1 * cw) items.push({x:x + 2, w:Math.max(4, Math.min(n.l, 1) * cw * 0.6), v:n.v, col:tr.color}); }
+  }
+  g.font = '10px system-ui,sans-serif'; g.textBaseline = 'bottom';
+  for (const it of items){
+    const bh = it.v / 127 * h;
+    g.fillStyle = it.col; g.globalAlpha = 0.85; rr(g, it.x, top + h - bh, it.w, bh, 3); g.globalAlpha = 1;
+    if (cw >= 22){ g.fillStyle = '#ccc'; g.fillText(it.v, it.x, top + h - bh - 1); }
+  }
+  g.textBaseline = 'middle';
+}
+
+/* ---- Editing gestures ---- */
+function previewDrum(art, v){ ensureAudio(); playDrum(LG, art, actx.currentTime, v || ui.vel, KITS[song.kit] || KITS.rock); }
+function previewNote(tr, p){ ensureAudio(); makeVoice(LG, tr.preset, p, actx.currentTime, ui.vel, trackOut(LG, tr)).release(actx.currentTime + 0.25); }
+let lastTap = {};
+const rowAt = y => Math.floor((y - L.rulerH) / L.rowH);
+function pitchAt(y){ const i = rowAt(y); return (i < 0 || i >= L.pitches.length) ? null : L.pitches[i]; }
+function noteAt(x, y){
+  const tr = selTrack(); if (!tr || ui.view !== 'grid' || y < L.rulerH) return null;
+  const row = rowAt(y), pos = x / L.cellW; if (row < 0 || row >= L.pitches.length) return null;
+  for (let i = tr.notes.length - 1; i >= 0; i--){ const n = tr.notes[i]; if (rowIndexFor(n.p) === row && pos >= n.s && pos < n.s + n.l) return n; }
+  return null;
+}
+// touch: a finger-sized resize zone (up to 26 px, or 40% of short notes) at a note's right end
+const isEdge = (n, x) => (n.s + n.l) * L.cellW - x <= Math.min(26, n.l * L.cellW * 0.4);
+const buzz = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch(_){} };
+function setSelObj(n){ ui.selObj = n; updateNoteBar(); }
+function deleteNote(tr, n){
+  const i = tr.notes.indexOf(n); if (i < 0) return;
+  pushUndo(); tr.notes.splice(i, 1); if (ui.selObj === n) setSelObj(null); buzz(15); draw(); save();
+}
+function beginEdit(x, y, e){
+  const cw = L.cellW, T = totalSteps(), c = Math.floor(x / cw);
+  if (c < 0 || c >= T) return null;
+  const G = {changed:false, t0:performance.now(), move(){}};
+  G.touch = () => { if (!G.changed){ pushUndo(); G.changed = true; } };
+  if (y < L.markH){ // start-marker lane: snaps to beats (hold Shift for 16ths)
+    const set = (x, y, ev) => {
+      const res = ev && ev.shiftKey ? 1 : 4, st = clamp(Math.round(x / cw / res) * res, 0, T - res);
+      if (st !== song.startStep){ song.startStep = st; draw(); save(); }
+    };
+    set(x, y, e); G.move = set; return G;
+  }
+  if (y < L.rTop){ // loop lane: drag across bars to loop them; Shift extends; tap a lone looped bar again to clear
+    const barAt = x => clamp(Math.floor(x / cw / 16), 0, song.measures - 1);
+    const b0 = barAt(x), prev = song.loop ? [...song.loop] : null, ext = !!(e && e.shiftKey && prev);
+    const anchor = ext ? (b0 >= prev[0] ? prev[0] : prev[1]) : b0;
+    let moved = false;
+    G.move = x => { const b = barAt(x); if (b !== b0) moved = true; setLoop([Math.min(anchor, b), Math.max(anchor, b)]); };
+    G.end = () => { if (!moved && !ext && prev && prev[0] === b0 && prev[1] === b0) setLoop(null); };
+    G.move(x); buzz(10); return G;
+  }
+  if (ui.view === 'vel'){
+    const setAt = (x, y) => {
+      const c = Math.floor(x / cw), top = L.rulerH + 10, h = L.H - top - 8;
+      const v = clamp(Math.round((1 - (y - top) / h) * 127), 1, 127); let hit = false;
+      if (ui.sel === 'drum'){ const r = song.drumRows[ui.velRow]; if (r && r.steps[c]){ G.touch(); r.steps[c] = v; hit = true; } }
+      else for (const n of selTrack().notes) if (Math.floor(n.s) === c){ G.touch(); n.v = v; hit = true; }
+      if (hit){ draw(); save(); }
+    };
+    setAt(x, y); G.move = setAt; return G;
+  }
+  if (ui.tool === 'erase'){ // Erase tool: tap or drag across hits/notes to delete them
+    if (y < L.rulerH) return null;
+    const eraseAt = (x, y) => {
+      if (ui.sel === 'drum'){
+        const r = Math.floor((y - L.rulerH) / L.rowH), c = Math.floor(x / cw), row = song.drumRows[r];
+        if (row && c >= 0 && c < T && row.steps[c]){ G.touch(); row.steps[c] = 0; buzz(); draw(); save(); }
+      } else {
+        const n = noteAt(x, y), tr = selTrack();
+        if (n){ G.touch(); tr.notes.splice(tr.notes.indexOf(n), 1); if (ui.selObj === n) setSelObj(null); buzz(); draw(); save(); }
+      }
+    };
+    eraseAt(x, y); G.move = eraseAt; return G;
+  }
+  if (y < L.rulerH){
+    if (ui.sel === 'drum') return null;
+    const tr = selTrack();
+    const add = c => {
+      const p = keyOnly() ? snapToKey(ui.selNote) : ui.selNote;
+      if (tr.notes.some(n => n.p === p && Math.floor(n.s) === c)) return;
+      G.touch(); tr.notes.push({p, s:c, l:Math.min(ui.noteLen, T - c), v:ui.vel}); previewNote(tr, p); draw(); save();
+    };
+    let last = c; add(c);
+    G.move = x => { const c2 = Math.floor(x / cw); if (c2 !== last && c2 >= 0 && c2 < T){ last = c2; add(c2); } };
+    return G;
+  }
+  if (ui.sel === 'drum'){
+    const r = Math.floor((y - L.rulerH) / L.rowH); if (r < 0 || r >= song.drumRows.length) return null;
+    const paint = !song.drumRows[r].steps[c];
+    const apply = (r, c) => {
+      const row = song.drumRows[r]; if (!row || c < 0 || c >= T) return;
+      if (paint && !row.steps[c]){ G.touch(); row.steps[c] = ui.vel; }
+      else if (!paint && row.steps[c]){ G.touch(); row.steps[c] = 0; }
+      else return;
+      draw(); save();
+    };
+    apply(r, c); if (paint) previewDrum(song.drumRows[r].art); buzz();
+    let lr = r, lc = c;
+    G.move = (x, y) => { const r2 = Math.floor((y - L.rulerH) / L.rowH), c2 = Math.floor(x / cw); if (r2 !== lr || c2 !== lc){ lr = r2; lc = c2; apply(r2, c2); } };
+    return G;
+  }
+  // piano roll
+  const tr = selTrack();
+  const hit = noteAt(x, y);
+  if (hit){
+    // existing note: drag body = move (pitch + time), drag right edge = resize,
+    // Alt/Ctrl-drag = copy, double-tap = delete
+    const resize = isEdge(hit, x);
+    let note = hit;
+    if (!resize && e && (e.altKey || e.ctrlKey || e.metaKey)){ G.touch(); note = {...hit}; tr.notes.push(note); }
+    setSelObj(note); setSelNote(note.p); previewNote(tr, note.p);
+    const s0 = note.s, p0 = note.p, r0 = rowIndexFor(note.p); let moved = false;
+    G.move = (x2, y2) => {
+      if (resize){
+        const end = Math.max(Math.floor(note.s) + 1, Math.round(x2 / cw));
+        const l = Math.min(end - note.s, T - note.s);
+        if (l !== note.l){ G.touch(); note.l = l; moved = true; draw(); save(); updateNoteBar(); }
+        return;
+      }
+      // vertical moves step through the visible rows, so with "In-key only" notes land on in-key pitches
+      const ds = Math.round((x2 - x) / cw), dr = Math.round((y2 - y) / L.rowH);
+      const s = clamp(s0 + ds, 0, Math.max(0, T - note.l));
+      const np = dr === 0 ? p0 : L.pitches[clamp(r0 + dr, 0, L.pitches.length - 1)];
+      if (s !== note.s || np !== note.p){
+        G.touch(); const pitchChanged = np !== note.p; note.s = s; note.p = np; moved = true;
+        if (pitchChanged){ setSelNote(np); previewNote(tr, np); }
+        draw(); save(); updateNoteBar();
+      }
+    };
+    G.end = () => {
+      if (moved || note !== hit) return;
+      const t = performance.now();
+      if (lastTap.note === hit && t - lastTap.t < 350){ deleteNote(tr, hit); lastTap = {}; }
+      else lastTap = {note:hit, t};
+    };
+    return G;
+  }
+  const p = pitchAt(y); if (p == null) return null;
+  // tapping empty space while a note is selected just deselects it (prevents accidental notes)
+  if (ui.selObj){ setSelObj(null); draw(); return null; }
+  setSelNote(p);
+  G.touch();
+  const note = {p, s:c, l:Math.min(ui.noteLen, T - c), v:ui.vel}; tr.notes.push(note); setSelObj(note); previewNote(tr, p); buzz(); draw(); save();
+  G.move = x => { const c2 = Math.floor(x / cw); const l = c2 > c ? Math.min(c2 - c + 1, T - c) : Math.min(ui.noteLen, T - c); if (l !== note.l){ note.l = l; draw(); save(); updateNoteBar(); } };
+  return G;
+}
+const ptrs = new Map(); let gest = null, pan = null, lastPtrType = 'mouse';
+const avg = k => { let s = 0; for (const v of ptrs.values()) s += v[k]; return s / ptrs.size; };
+function locXY(e){ const r = cv.getBoundingClientRect(); return {x:e.clientX - r.left + scroll.scrollLeft, y:e.clientY - r.top}; }
+cv.addEventListener('pointerdown', e => {
+  lastPtrType = e.pointerType;
+  if (e.button === 2) return; // right-click handled by contextmenu (delete)
+  ensureAudio(); ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (ptrs.size === 2){
+    // two fingers = pan: sideways scrolls time, up/down moves through the pitch range (or drum rows)
+    if (gest && gest.changed && e.pointerType === 'touch' && performance.now() - gest.t0 < 300) undo();
+    gest = null; pan = {sl:scroll.scrollLeft, st:edBody.scrollTop, mx:avg('x'), my:avg('y'), vl:ui.viewLow}; return;
+  }
+  if (ptrs.size > 2) return;
+  try { cv.setPointerCapture(e.pointerId); } catch(_){}
+  const {x, y} = locXY(e); gest = beginEdit(x, y, e);
+});
+cv.addEventListener('pointermove', e => {
+  if (!ptrs.has(e.pointerId)){ // hover: show what a drag would do
+    if (e.pointerType === 'mouse' && L){
+      const {x, y} = locXY(e), n = noteAt(x, y);
+      cv.style.cursor = y < L.markH ? 'ew-resize' : y < L.rTop ? 'col-resize' : n ? (isEdge(n, x) ? 'ew-resize' : 'grab') : 'default';
+    }
+    return;
+  }
+  ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if (pan){
+    scroll.scrollLeft = pan.sl - (avg('x') - pan.mx);
+    const dy = avg('y') - pan.my;
+    if (ui.sel === 'drum') edBody.scrollTop = pan.st - dy;
+    else if (ui.view === 'grid'){
+      const steps = Math.round(dy / L.rowH) * (keyOnly() ? 12 / 7 : 1); // drag down = see higher notes
+      const v0 = ui.viewLow; setViewLow(pan.vl + steps);
+      if (ui.viewLow !== v0) layout();
+    }
+    return;
+  }
+  if (gest){ const {x, y} = locXY(e); gest.move(x, y, e); }
+});
+const ptrEnd = e => {
+  if (!ptrs.has(e.pointerId)) return;
+  ptrs.delete(e.pointerId);
+  if (gest && gest.end && e.type === 'pointerup' && !pan) gest.end();
+  if (!ptrs.size){ gest = null; pan = null; }
+};
+cv.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (lastPtrType !== 'mouse') return; // a touch long-press must never delete
+  const {x, y} = locXY(e), n = noteAt(x, y);
+  if (n) deleteNote(selTrack(), n);
+});
+cv.addEventListener('pointerup', ptrEnd); cv.addEventListener('pointercancel', ptrEnd);
+// In "fit 1/2 bars" mode the view pages by whole screens: snap to a page boundary after manual scrolling
+const pageW = () => L.cellW * 16 * Math.min(ui.fit, song.measures);
+let snapT = 0;
+scroll.addEventListener('scroll', () => {
+  draw();
+  clearTimeout(snapT);
+  if (ui.fit > 0) snapT = setTimeout(() => {
+    if (ptrs.size || playing || navDrag) return;
+    const pw = pageW(), target = Math.round(scroll.scrollLeft / pw) * pw;
+    if (Math.abs(target - scroll.scrollLeft) > 1 && target <= scroll.scrollWidth - scroll.clientWidth + 1) scroll.scrollTo({left:target, behavior:'smooth'});
+  }, 160);
+});
+/* ---- Bottom panel & song navigator ---- */
+// ui.foot: 'kbd' | 'nav' | 'none'. The drum track has no keyboard, so 'kbd' shows the navigator there.
+const FOOT_STORE = 'beatmaker.touch.foot';
+const footMode = () => ui.foot === 'none' ? 'none' : (ui.sel === 'drum' ? 'nav' : ui.foot);
+function setFoot(f){ ui.foot = f; try { localStorage.setItem(FOOT_STORE, f); } catch(_){} layout(); }
+$('#footBar').addEventListener('click', e => { const b = e.target.closest('[data-foot]'); if (b) setFoot(b.dataset.foot); });
+const firstBar = () => L ? Math.floor(scroll.scrollLeft / (L.cellW * 16) + 0.02) : 0;
+function scrollToBar(b, smooth){ // show bar b at the left edge (in Fit 1/2-bar mode: the page that holds it)
+  if (!L) return; b = clamp(b, 0, song.measures - 1);
+  const per = ui.fit > 0 ? Math.min(ui.fit, song.measures) : 1;
+  scroll.scrollTo({left:Math.floor(b / per) * per * 16 * L.cellW, behavior:smooth ? 'smooth' : 'auto'});
+}
+const navCv = $('#navCv'), navG = navCv.getContext('2d');
+let navDrag = null, navPlay = null;
+function drawNav(){
+  if (!L || !$('#foot').classList.contains('nav')) return;
+  const W = navCv.clientWidth, H = navCv.clientHeight, dpr = window.devicePixelRatio || 1; if (!W) return;
+  if (navCv.width !== Math.round(W * dpr) || navCv.height !== Math.round(H * dpr)){ navCv.width = Math.round(W * dpr); navCv.height = Math.round(H * dpr); }
+  const g = navG, M = song.measures, T = M * 16, bw = W / M, sw = W / T, numH = 18;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#18181c'; g.fillRect(0, 0, W, H);
+  const every = Math.max(1, Math.ceil(28 / bw)); // label every Nth bar so numbers never overlap
+  g.font = '13px system-ui,sans-serif'; g.textBaseline = 'middle';
+  for (let b = 0; b < M; b++){
+    const x = b * bw;
+    g.fillStyle = b % 2 ? '#1d1d22' : '#24242a'; g.fillRect(x, numH, bw, H - numH);
+    g.fillStyle = '#3a3a42'; g.fillRect(x, 0, 1, H);
+    if (b % every === 0){ g.fillStyle = '#c8c8d0'; g.fillText(String(b + 1), x + 3, numH / 2 + 1); }
+  }
+  if (song.loop){
+    const x0 = song.loop[0] * bw, w = (song.loop[1] - song.loop[0] + 1) * bw;
+    g.fillStyle = 'rgba(20,184,166,.22)'; g.fillRect(x0, 0, w, H); g.fillStyle = '#14b8a6'; g.fillRect(x0, 0, w, 3);
+  }
+  // drum hits along the bottom, instrument notes above (pitch scaled to the song's range)
+  const dH = Math.max(6, Math.round((H - numH) * 0.28)), dY = H - dH;
+  if (!song.drumMute){
+    g.fillStyle = '#f97316';
+    for (const r of song.drumRows) for (let s = 0; s < T; s++){ const v = r.steps[s]; if (v){ g.globalAlpha = 0.12 + 0.4 * v / 127; g.fillRect(s * sw, dY + 2, Math.max(1, sw - 0.5), dH - 4); } }
+    g.globalAlpha = 1;
+  }
+  let lo = 127, hi = 0; for (const t of song.tracks) for (const n of t.notes){ lo = Math.min(lo, n.p); hi = Math.max(hi, n.p); }
+  if (hi >= lo){
+    const span = Math.max(12, hi - lo + 1), nh = dY - numH - 4;
+    for (const t of song.tracks){
+      g.fillStyle = t.color; g.globalAlpha = t.mute ? 0.25 : t.id === ui.sel ? 1 : 0.7;
+      for (const n of t.notes) g.fillRect(n.s * sw, numH + 2 + (1 - (n.p - lo + 0.5) / span) * nh - 1, Math.max(1.5, n.l * sw - 0.5), 2.5);
+    }
+    g.globalAlpha = 1;
+  }
+  g.fillStyle = '#f97316'; g.fillRect((song.startStep || 0) * sw - 1, 0, 2, H); // start marker
+  const total = L.cellW * T, vx = scroll.scrollLeft / total * W, vwid = Math.min(W, scroll.clientWidth / total * W);
+  g.fillStyle = 'rgba(255,255,255,.07)'; g.fillRect(vx, 0, vwid, H);
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(vx + 1, 1, Math.max(4, vwid - 2), H - 2); // visible part of the grid
+  if (playing && navPlay != null){ g.fillStyle = '#fff'; g.fillRect(navPlay * sw - 1, 0, 2, H); }
+  const nb = $('#navBar'); nb.max = M; $('#navOf').textContent = 'of ' + M;
+  if (document.activeElement !== nb && +nb.value !== firstBar() + 1) nb.value = firstBar() + 1;
+}
+function navX(e){ const r = navCv.getBoundingClientRect(); return {x:e.clientX - r.left, W:r.width, total:L.cellW * totalSteps()}; }
+navCv.addEventListener('pointerdown', e => {
+  if (!L) return; const {x, W, total} = navX(e);
+  try { navCv.setPointerCapture(e.pointerId); } catch(_){}
+  const vx = scroll.scrollLeft / total * W, vwid = scroll.clientWidth / total * W;
+  if (!(x >= vx && x <= vx + vwid && vwid < W - 2)) scrollToBar(Math.floor(x / W * song.measures)); // jump to the bar that was clicked
+  navDrag = {off:x - scroll.scrollLeft / total * W};
+});
+navCv.addEventListener('pointermove', e => {
+  if (!navDrag) return; const {x, W, total} = navX(e);
+  scroll.scrollLeft = (x - navDrag.off) / W * total;
+});
+const navEnd = () => { if (!navDrag) return; navDrag = null; scroll.dispatchEvent(new Event('scroll')); }; // lets Fit mode snap to a page
+navCv.addEventListener('pointerup', navEnd); navCv.addEventListener('pointercancel', navEnd);
+const barStep = () => ui.fit > 0 ? Math.min(ui.fit, song.measures) : 1;
+$('#navPrev').onclick = () => scrollToBar(firstBar() - barStep(), true);
+$('#navNext').onclick = () => scrollToBar(firstBar() + barStep(), true);
+$('#navStart').onclick = () => scrollToBar(Math.floor((song.startStep || 0) / 16), true);
+$('#navLoop').onclick = () => song.loop ? scrollToBar(song.loop[0], true) : toast('No loop set: drag across bars in the loop strip above the grid');
+$('#navBar').onchange = e => { const b = clamp(Math.round(+e.target.value) || 1, 1, song.measures); e.target.value = b; scrollToBar(b - 1, true); e.target.blur(); };
+$('#loopChip').onclick = () => setLoop(null);
+
+/* ---- Song key ---- */
+$('#songKey').innerHTML += KEY_NAMES.map((n, i) => `<option value="${i}">${n} major</option>`).join('');
+function outOfKeyCount(){ let c = 0; for (const t of song.tracks) for (const n of t.notes) if (!inKey(n.p)) c++; return c; }
+function syncKey(){
+  $('#songKey').value = hasKey() ? song.key : -1;
+  const b = $('#btnKeyOnly'); b.disabled = !hasKey(); b.classList.toggle('on', keyOnly());
+}
+function keyChanged(){
+  if (keyOnly()) ui.selNote = snapToKey(ui.selNote);
+  syncKey(); renderEdBar(); layout(); save();
+  if (hasKey()){ const c = outOfKeyCount(); if (c) toast(`${c} existing note${c > 1 ? 's are' : ' is'} outside ${KEY_NAMES[song.key]} major (red outline)`, 3500); }
+}
+$('#songKey').onchange = e => { song.key = +e.target.value; if (!hasKey()) song.keyOnly = false; keyChanged(); };
+$('#btnKeyOnly').onclick = () => { if (!hasKey()) return; song.keyOnly = !song.keyOnly; keyChanged(); };
+function snapTrackToKey(){
+  const tr = selTrack(); if (!tr || !hasKey()) return;
+  const bad = tr.notes.filter(n => !inKey(n.p)); if (!bad.length) return toast('All notes are already in key');
+  pushUndo(); bad.forEach(n => n.p = snapToKey(n.p)); draw(); save();
+  toast(`Moved ${bad.length} note${bad.length > 1 ? 's' : ''} into ${KEY_NAMES[song.key]} major (Undo to restore)`);
+}
+function setFit(f){
+  const firstStep = L ? Math.floor(scroll.scrollLeft / L.cellW + 0.5) : 0;
+  ui.fit = f; try { localStorage.setItem('beatmaker.touch.fit', String(f)); } catch(_){}
+  syncFit(); layout();
+  const per = f > 0 ? 16 * f : 1;
+  scroll.scrollLeft = Math.floor(firstStep / per) * per * L.cellW;
+}
+function syncFit(){ document.querySelectorAll('#fitSeg button').forEach(b => b.classList.toggle('on', +b.dataset.fit === ui.fit)); }
+$('#fitSeg').onclick = e => { const b = e.target.closest('button'); if (b) setFit(+b.dataset.fit); };
+scroll.addEventListener('wheel', e => {
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && !e.ctrlKey && scroll.scrollWidth > scroll.clientWidth && edBody.scrollHeight <= edBody.clientHeight + 2){
+    scroll.scrollLeft += e.deltaY; e.preventDefault();
+  }
+}, {passive:false});
+
+/* ================= Labels, editor bar, tracks ================= */
+const ART_OPTS = ARTS.map(a => `<option value="${a.n}">${a.name} (${a.n})</option>`).join('');
+function renderLabels(){
+  const el = $('#labels'); let h = '<div class="spc"></div>';
+  if (ui.sel === 'drum'){
+    song.drumRows.forEach((r, i) => {
+      h += `<div class="lab"><span class="sw" data-prev="${i}" title="Preview" style="background:${ROW_COLORS[i % ROW_COLORS.length]}"></span><select data-row="${i}">${ART_OPTS}<option value="del">— remove row —</option></select></div>`;
+    });
+  } else {
+    const k = hasKey();
+    for (const p of rowPitches()){
+      const cls = k ? (!inKey(p) ? ' out' : degree(p) === 0 ? ' ton' : '') : (isBlack(p) ? ' blk' : '') + (p % 12 === 0 ? ' c' : '');
+      h += `<div class="plab${cls}${p === ui.selNote ? ' sel' : ''}" data-p="${p}">${nn(p)}</div>`;
+    }
+  }
+  el.innerHTML = h;
+  if (ui.sel === 'drum') el.querySelectorAll('select[data-row]').forEach(s => s.value = song.drumRows[+s.dataset.row].art);
+}
+$('#labels').addEventListener('change', e => {
+  const s = e.target; if (!s.dataset.row) return; const i = +s.dataset.row; pushUndo();
+  if (s.value === 'del'){ song.drumRows.splice(i, 1); fixSel(); layout(); renderEdBar(); }
+  else { song.drumRows[i].art = +s.value; previewDrum(+s.value); }
+  save(); s.blur();
+});
+// Note-name column: swipe up/down to move through the pitch range; a tap (no swipe) selects and plays that note
+let labSwipe = null;
+$('#labels').addEventListener('pointerdown', e => {
+  const sw = e.target.closest('[data-prev]'); if (sw){ previewDrum(song.drumRows[+sw.dataset.prev].art); return; }
+  const pl = e.target.closest('.plab'); if (!pl) return;
+  try { $('#labels').setPointerCapture(e.pointerId); } catch(_){}
+  labSwipe = {id:e.pointerId, y0:e.clientY, vl:ui.viewLow, p:+pl.dataset.p, moved:false};
+});
+$('#labels').addEventListener('pointermove', e => {
+  if (!labSwipe || labSwipe.id !== e.pointerId) return;
+  const dy = e.clientY - labSwipe.y0; if (Math.abs(dy) > 12) labSwipe.moved = true;
+  if (!labSwipe.moved) return;
+  const v0 = ui.viewLow; setViewLow(labSwipe.vl + Math.round(dy / L.rowH) * (keyOnly() ? 12 / 7 : 1));
+  if (ui.viewLow !== v0) layout();
+});
+const labEnd = e => {
+  if (!labSwipe || labSwipe.id !== e.pointerId) return;
+  const s = labSwipe; labSwipe = null;
+  if (!s.moved && e.type === 'pointerup'){ setSelNote(s.p); const tr = selTrack(); if (tr) previewNote(tr, s.p); }
+};
+$('#labels').addEventListener('pointerup', labEnd); $('#labels').addEventListener('pointercancel', labEnd);
+function setSelNote(p, reveal){
+  if (keyOnly() && !inKey(p)) return; // with In-key only, only in-key notes can become the note to place
+  ui.selNote = p;
+  if (reveal && (p < ui.viewLow || p > viewTop())){ setViewLow(p - Math.floor(spanSemis() / 2)); layout(); return; }
+  document.querySelectorAll('.plab').forEach(el => el.classList.toggle('sel', +el.dataset.p === p));
+  updateKbdClasses(); draw();
+  const h = $('#selNoteName'); if (h) h.textContent = nn(p);
+}
+function renderEdBar(){
+  const isDrum = ui.sel === 'drum', tr = selTrack();
+  let h = `<span class="ttl"><span class="sw" style="background:${isDrum ? '#f97316' : tr.color}"></span>${esc(isDrum ? 'Drums' : tr.name)}</span>`;
+  h += `<div class="seg"><button data-view="grid" class="${ui.view === 'grid' ? 'on' : ''}">${isDrum ? 'Grid' : 'Notes'}</button><button data-view="vel" class="${ui.view === 'vel' ? 'on' : ''}">Velocity</button></div>`;
+  if (isDrum){
+    if (ui.view === 'vel') h += `<select id="velRow">${song.drumRows.map((r, i) => `<option value="${i}"${i === ui.velRow ? ' selected' : ''}>${esc(ART[r.art] ? ART[r.art].name : r.art)}</option>`).join('')}</select>`;
+    else h += `<button id="addRow">+ Row</button>`;
+  } else {
+    h += `<button data-shift="-1" title="Show lower notes (or swipe the note names)">▼<span class="hide-sm"> Lower</span></button><button data-shift="1" title="Show higher notes (or swipe the note names)">▲<span class="hide-sm"> Higher</span></button>`;
+    if (hasKey()) h += `<button id="snapKey" title="Move this track's out-of-key notes down a semitone into ${KEY_NAMES[song.key]} major">Snap to key</button>`;
+  }
+  h += `<span class="sp"></span><button id="clr">Clear</button><button id="pgL" title="Scroll left">◀</button><button id="pgR" title="Scroll right">▶</button>`;
+  $('#edBar').innerHTML = h;
+}
+$('#edBar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.view){ ui.view = b.dataset.view; renderEdBar(); layout(); }
+  else if (b.dataset.shift){ setViewLow(ui.viewLow + +b.dataset.shift * Math.max(5, Math.floor(spanSemis() / 2))); layout(); } // half a screen
+  else if (b.id === 'addRow'){
+    pushUndo(); const used = new Set(song.drumRows.map(r => r.art)); const a = ARTS.find(a => !used.has(a.n)) || ARTS[0];
+    song.drumRows.push({art:a.n, steps:blankSteps(totalSteps())}); layout(); save();
+  }
+  else if (b.id === 'snapKey') snapTrackToKey();
+  else if (b.id === 'clr'){
+    pushUndo();
+    if (ui.sel === 'drum') song.drumRows.forEach(r => r.steps.fill(0)); else selTrack().notes = [];
+    draw(); save(); toast('Track cleared (Undo to restore)');
+  }
+  else if (b.id === 'pgL' || b.id === 'pgR'){
+    const dir = b.id === 'pgR' ? 1 : -1;
+    if (ui.fit > 0){ const pw = pageW(); scroll.scrollTo({left:(Math.round(scroll.scrollLeft / pw) + dir) * pw, behavior:'smooth'}); }
+    else scroll.scrollBy({left:dir * scroll.clientWidth * 0.9, behavior:'smooth'});
+  }
+});
+$('#edBar').addEventListener('change', e => { if (e.target.id === 'velRow'){ ui.velRow = +e.target.value; e.target.blur(); draw(); } });
+
+function trackCard(k, name, color, opts, mute, vol, canDel){
+  // Touch: a compact tab; the selected tab also shows its sound, mute, volume, rename, MIDI export and delete
+  return `<div class="track${String(ui.sel) === String(k) ? ' sel' : ''}${mute ? ' muted' : ''}" data-k="${k}">
+    <div class="tt"><span class="sw" style="background:${color}"></span><span class="nm">${esc(name)}</span>${mute ? '<span title="Muted">🔇</span>' : ''}</div>
+    <select data-act="preset">${opts}</select>
+    <button class="${mute ? 'on' : ''}" data-act="mute" title="Mute">M</button>
+    <div class="tt2"><input type="range" min="0" max="1" step="0.01" value="${vol}" data-act="vol" title="Volume">${canDel ? '<button data-act="ren" title="Rename track">✎</button>' : ''}<button data-act="mid" title="Export this track as a MIDI file">MIDI⤓</button>${canDel ? '<button data-act="del" title="Delete track">✕</button>' : ''}</div></div>`;
+}
+function renderTracks(){
+  let h = trackCard('drum', 'Drums', '#f97316', Object.entries(KITS).map(([k, v]) => `<option value="${k}"${k === song.kit ? ' selected' : ''}>${v.name}</option>`).join(''), song.drumMute, song.drumVol, false);
+  for (const t of song.tracks) h += trackCard(t.id, t.name, t.color, Object.entries(PRESETS).map(([k, v]) => `<option value="${k}"${k === t.preset ? ' selected' : ''}>${v.name}</option>`).join(''), t.mute, t.vol, true);
+  h += '<button id="addTrack" class="add">+ Add track</button>';
+  $('#tracks').innerHTML = h;
+  const s = $('#tracks .track.sel'); if (s) s.scrollIntoView({block:'nearest', inline:'nearest'});
+}
+const cardKey = el => { const k = el.closest('.track').dataset.k; return k === 'drum' ? 'drum' : +k; };
+$('#tracks').addEventListener('click', e => {
+  if (e.target.id === 'addTrack'){ addTrack(); return; }
+  const card = e.target.closest('.track'); if (!card) return;
+  const k = cardKey(card), act = e.target.dataset.act, tr = k === 'drum' ? null : song.tracks.find(t => t.id === k);
+  if (act === 'mute'){ if (tr) tr.mute = !tr.mute; else song.drumMute = !song.drumMute; applyMix(LG); renderTracks(); save(); }
+  else if (act === 'mid') exportMidiTrack(k);
+  else if (act === 'ren'){ const n = prompt('Track name', tr.name); if (n){ tr.name = n.slice(0, 40); renderTracks(); renderEdBar(); save(); } }
+  else if (act === 'del'){ pushUndo(); song.tracks = song.tracks.filter(t => t.id !== k); if (ui.sel === k) ui.sel = 'drum'; renderAll(); save(); toast('Track deleted (Undo to restore)'); }
+  else if (act !== 'preset' && act !== 'vol') selectTrack(k);
+});
+$('#tracks').addEventListener('input', e => {
+  if (e.target.dataset.act !== 'vol') return; const k = cardKey(e.target), v = +e.target.value;
+  if (k === 'drum') song.drumVol = v; else song.tracks.find(t => t.id === k).vol = v;
+  applyMix(LG); save();
+});
+$('#tracks').addEventListener('change', e => {
+  if (e.target.dataset.act !== 'preset') return; const k = cardKey(e.target);
+  if (k === 'drum') song.kit = e.target.value;
+  else { const t = song.tracks.find(t => t.id === k), old = PRESETS[t.preset].name; t.preset = e.target.value; if (t.name === old) t.name = PRESETS[t.preset].name; }
+  applyMix(LG); save(); e.target.blur(); renderTracks(); renderEdBar();
+});
+$('#tracks').addEventListener('dblclick', e => {
+  if (!e.target.classList.contains('nm')) return; const k = cardKey(e.target); if (k === 'drum') return;
+  const t = song.tracks.find(t => t.id === k), n = prompt('Track name', t.name);
+  if (n){ t.name = n.slice(0, 40); renderTracks(); renderEdBar(); save(); }
+});
+function selectTrack(k){
+  if (ui.sel === k) return;
+  releaseAll(); ui.sel = k; ui.selObj = null;
+  const tr = selTrack();
+  if (tr && tr.notes.length){ // centre the piano roll on this track's notes
+    const ps = tr.notes.map(n => n.p).sort((a, b) => a - b), mid = ps[ps.length >> 1];
+    setViewLow(mid - Math.floor(spanSemis() / 2));
+  }
+  renderTracks(); renderEdBar(); layout();
+}
+function addTrack(){
+  pushUndo(); const keys = Object.keys(PRESETS), preset = keys[song.tracks.length % keys.length];
+  const t = {id:song.nextId++, name:PRESETS[preset].name, preset, color:TRACK_COLORS[song.tracks.length % TRACK_COLORS.length], vol:0.7, mute:false, notes:[]};
+  song.tracks.push(t); applyMix(LG); save(); ui.sel = t.id; renderTracks(); renderEdBar(); layout();
+}
+
+/* ================= On-screen keyboard ================= */
+let kLo = 24, kHi = 108, kbdDirty = false; const kEls = {}; const kPtr = new Map();
+function renderKeyboard(){
+  if (ui.sel === 'drum') return;
+  if (kPtr.size){ kbdDirty = true; return; }
+  const kbd = $('#kbd'), W = $('#foot').clientWidth - 16;
+  // touch: white keys at least 44 px wide, so phones show 1 octave and tablets 2–4, centred on the piano-roll range
+  const octs = clamp(Math.floor(W / (7 * 44)), 1, 5), top = viewTop();
+  if (!(ui.viewLow >= kLo && top <= kHi && (kHi - kLo) === octs * 12)){
+    const centre = (ui.viewLow + top) / 2;
+    kLo = clamp(12 * Math.round((centre - 6 * octs) / 12), 12, 120 - 12 * octs);
+    kHi = kLo + 12 * octs;
+  }
+  let whites = 0; for (let n = kLo; n <= kHi; n++) if (!isBlack(n)) whites++;
+  const ww = W / whites, bw = ww * 0.62; let wi = 0, h = '';
+  for (let n = kLo; n <= kHi; n++){
+    if (isBlack(n)) h += `<div class="key b" data-n="${n}" style="left:${wi * ww - bw / 2}px;width:${bw}px"></div>`;
+    else { h += `<div class="key w" data-n="${n}" style="left:${wi * ww}px;width:${ww}px">${n % 12 === 0 ? `<span class="lb">${nn(n)}</span>` : ''}</div>`; wi++; }
+  }
+  kbd.style.width = W + 'px'; kbd.innerHTML = h;
+  for (const k in kEls) delete kEls[k];
+  kbd.querySelectorAll('.key').forEach(el => kEls[el.dataset.n] = el);
+  updateKbdClasses(); $('#kbOct').textContent = 'Z = ' + nn(ui.kbBase);
+}
+function updateKbdClasses(){
+  const top = viewTop();
+  for (const n in kEls){ const el = kEls[n], p = +n; el.classList.toggle('inr', p >= ui.viewLow && p <= top); el.classList.toggle('sel', p === ui.selNote); el.classList.toggle('out', !inKey(p)); }
+}
+function keyVis(p, on){ const el = kEls[p]; if (el) el.classList.toggle('dn', on); }
+const kbd = $('#kbd');
+kbd.addEventListener('pointerdown', e => {
+  const el = e.target.closest('.key'); if (!el) return; e.preventDefault();
+  try { kbd.setPointerCapture(e.pointerId); } catch(_){}
+  const n = +el.dataset.n; kPtr.set(e.pointerId, n); noteOn(n, ui.vel, {screen:true});
+});
+kbd.addEventListener('pointermove', e => {
+  if (!kPtr.has(e.pointerId)) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY), k = el && el.closest ? el.closest('.key') : null;
+  const n2 = k ? +k.dataset.n : null, n1 = kPtr.get(e.pointerId);
+  if (n2 !== n1){ if (n1 != null) noteOff(n1); kPtr.set(e.pointerId, n2); if (n2 != null) noteOn(n2, ui.vel); }
+});
+const kEnd = e => {
+  if (!kPtr.has(e.pointerId)) return; const n = kPtr.get(e.pointerId); kPtr.delete(e.pointerId);
+  if (n != null) noteOff(n);
+  if (!kPtr.size && kbdDirty){ kbdDirty = false; renderKeyboard(); }
+};
+kbd.addEventListener('pointerup', kEnd); kbd.addEventListener('pointercancel', kEnd);
+
+/* ================= Touch: selected-note action bar ================= */
+// Precise edits without fine finger drags: nudge, transpose, resize, copy or delete the selected note.
+function updateNoteBar(){
+  const tr = selTrack(), n = ui.selObj, ok = !!(tr && n && tr.notes.includes(n));
+  if (!ok && ui.selObj) ui.selObj = null;
+  $('#noteInfo').innerHTML = ok
+    ? `<b style="color:#fff">${nn(n.p)}</b> · at ${stepLabel(Math.floor(n.s))} · ${+n.l.toFixed(2)}/16`
+    : (ui.tool === 'erase' ? 'Erase: tap or drag across notes' : `Tap empty grid to add <b>${['','1/16','1/8','','1/4','','','','1/2'][ui.noteLen] || '1/1'}</b> notes · tap a note to select · ruler places <b>${nn(ui.selNote)}</b>`);
+  document.querySelectorAll('#noteBar button').forEach(b => b.style.display = ok ? '' : 'none');
+}
+function stepPitch(p, dir){ // next pitch up/down, staying in key when In-key only is on
+  let q = p + dir; while (keyOnly() && !inKey(q) && q > 0 && q < 127) q += dir; return clamp(q, 0, 127);
+}
+$('#noteBar').addEventListener('click', e => {
+  const b = e.target.closest('button'), tr = selTrack(), n = ui.selObj; if (!b || !tr || !n) return;
+  const T = totalSteps(), a = b.dataset.na;
+  if (a === 'del'){ deleteNote(tr, n); return; }
+  pushUndo();
+  if (a === 'left') n.s = Math.max(0, n.s - 1);
+  else if (a === 'right') n.s = Math.min(T - n.l, n.s + 1);
+  else if (a === 'up' || a === 'down'){ n.p = stepPitch(n.p, a === 'up' ? 1 : -1); setSelNote(n.p, true); previewNote(tr, n.p); }
+  else if (a === 'shorter') n.l = Math.max(1, n.l - 1);
+  else if (a === 'longer') n.l = Math.min(T - n.s, n.l + 1);
+  else if (a === 'dup'){
+    if (n.s + 2 * n.l > T) { undoStack.pop(); return toast('No room after this note'); }
+    const c = {...n, s:n.s + n.l}; tr.notes.push(c); setSelObj(c);
+  }
+  buzz(); draw(); save(); updateNoteBar();
+});
+function syncTool(){ document.querySelectorAll('#toolSeg button').forEach(b => b.classList.toggle('on', b.dataset.tool === ui.tool)); }
+$('#toolSeg').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  ui.tool = b.dataset.tool; if (ui.tool === 'erase') ui.selObj = null;
+  syncTool(); updateNoteBar(); draw();
+};
+$('#btnMore').onclick = () => {
+  const open = $('#more').classList.toggle('open'); $('#btnMore').classList.toggle('on', open);
+  requestAnimationFrame(layout); // the grid gets shorter/taller
+};
+
+/* ================= Header controls ================= */
+function renderBars(){ $('#bars').textContent = song.measures + (song.measures === 1 ? ' bar' : ' bars'); }
+function setMeasures(n, copy){
+  n = clamp(n, 1, 64); if (n === song.measures) return;
+  pushUndo(); const oldT = totalSteps(), newT = n * 16;
+  if (n > song.measures){
+    for (const r of song.drumRows){ const last = r.steps.slice(oldT - 16, oldT); while (r.steps.length < newT) r.steps.push(...(copy ? last : blankSteps(16))); r.steps.length = newT; }
+    if (copy) for (const t of song.tracks){ const add = t.notes.filter(x => x.s >= oldT - 16 && x.s < oldT).map(x => ({...x, s:x.s + 16})); t.notes.push(...add); }
+  } else {
+    for (const r of song.drumRows) r.steps.length = newT;
+    for (const t of song.tracks){ t.notes = t.notes.filter(x => x.s < newT); t.notes.forEach(x => { if (x.s + x.l > newT) x.l = newT - x.s; }); }
+  }
+  song.measures = n; song.startStep = clamp(song.startStep || 0, 0, newT - 1); clampLoop(); syncLoop(); renderBars(); layout(); save();
+  if (copy || n > oldT / 16) requestAnimationFrame(() => scroll.scrollLeft = scroll.scrollWidth);
+}
+$('#barAdd').onclick = () => setMeasures(song.measures + 1, false);
+$('#barDup').onclick = () => setMeasures(song.measures + 1, true);
+$('#barDel').onclick = () => setMeasures(song.measures - 1, false);
+$('#btnPlay').onclick = togglePlay;
+$('#btnRec').onclick = () => {
+  ensureAudio(); ui.rec = !ui.rec;
+  if (ui.rec){ pushUndo(); if (!playing) play(); toast(ui.sel === 'drum' ? 'Recording drums' : 'Recording ' + selTrack().name); }
+  syncTransport();
+};
+$('#btnMetro').onclick = () => { ui.metro = !ui.metro; syncTransport(); };
+$('#btnCount').onclick = () => { ui.countIn = !ui.countIn; syncTransport(); };
+$('#bpm').onchange = e => { song.bpm = clamp(+e.target.value || 110, 40, 240); e.target.value = song.bpm; applyMix(LG); save(); };
+$('#vel').onchange = e => { ui.vel = clamp(Math.round(+e.target.value) || 100, 1, 127); e.target.value = ui.vel; };
+$('#quant').onchange = e => { ui.quant = +e.target.value; e.target.blur(); };
+$('#lenSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; ui.noteLen = +b.dataset.len; syncLen(); updateNoteBar(); };
+function syncLen(){ document.querySelectorAll('#lenSeg button').forEach(b => b.classList.toggle('on', +b.dataset.len === ui.noteLen)); }
+$('#btnUndo').onclick = undo;
+$('#btnHelp').onclick = () => $('#help').showModal();
+$('#fileMenu').onchange = e => {
+  const v = e.target.value; e.target.value = ''; e.target.blur();
+  if (v === 'wav') exportWav();
+  else if (v === 'midall') exportMidiAll();
+  else if (v === 'midcur') exportMidiTrack(ui.sel);
+  else if (v === 'save') download(new Blob([JSON.stringify(song, null, 1)], {type:'application/json'}), 'beat-project.json');
+  else if (v === 'open') $('#fileIn').click();
+  else if (v === 'new'){ stop(); pushUndo(); song = newSong(); fixSel(); renderAll(); save(); toast('New project (Undo to go back)'); }
+  else if (v.startsWith('demo')){
+    const d = DEMOS[+v.split(':')[1] || 0];
+    stop(); pushUndo(); song = d.make(); ui.sel = 'drum'; fixSel(); renderAll(); save();
+    toast(`Loaded “${d.name}” (Undo to go back)`);
+  }
+};
+$('#demoGroup').innerHTML = DEMOS.map((d, i) => `<option value="demo:${i}">${esc(d.name)}</option>`).join('');
+$('#fileIn').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { const s = JSON.parse(await f.text()); if (!validSong(s)) throw 0; stop(); pushUndo(); song = s; fixSel(); renderAll(); save(); toast('Project loaded'); }
+  catch(_){ toast('That file is not a Beat Maker project'); }
+};
+document.addEventListener('change', e => { if (e.target.tagName === 'SELECT') setTimeout(() => e.target.blur(), 0); });
+document.addEventListener('pointerdown', () => ensureAudio(), true);
+
+/* ================= Export: WAV ================= */
+function download(blob, name){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function exportWav(){
+  toast('Rendering audio…', 60000);
+  try {
+    const sr = 44100, sd = stepDur(), T = totalSteps(), len = Math.ceil((T * sd + 3) * sr);
+    const oc = new OfflineAudioContext(2, len, sr), G = buildGraph(oc); applyMix(G);
+    for (let s = 0; s < T; s++) scheduleStep(G, s, 0.05 + s * sd, false);
+    const buf = await oc.startRendering();
+    download(wavBlob(buf), 'beat.wav'); toast('Exported beat.wav');
+  } catch(err){ console.error(err); toast('Audio export failed: ' + err.message); }
+}
+function wavBlob(buf){
+  const ch = buf.numberOfChannels, n = buf.length, dv = new DataView(new ArrayBuffer(44 + n * ch * 2));
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, 'RIFF'); dv.setUint32(4, 36 + n * ch * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); dv.setUint16(22, ch, true); dv.setUint32(24, buf.sampleRate, true); dv.setUint32(28, buf.sampleRate * ch * 2, true);
+  dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true); ws(36, 'data'); dv.setUint32(40, n * ch * 2, true);
+  const data = []; for (let c = 0; c < ch; c++) data.push(buf.getChannelData(c));
+  let o = 44; for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++){ const s = clamp(data[c][i], -1, 1); dv.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true); o += 2; }
+  return new Blob([dv], {type:'audio/wav'});
+}
+
+/* ================= Export: MIDI ================= */
+const PPQ = 480, TPS = PPQ / 4;
+const vlq = n => { const b = [n & 0x7F]; while ((n >>= 7)) b.unshift((n & 0x7F) | 0x80); return b; };
+const u32 = n => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+const metaText = (type, s) => { const b = [...s].map(c => c.charCodeAt(0) & 0x7F); return [0xFF, type, ...vlq(b.length), ...b]; };
+function tempoEvents(){
+  const us = Math.round(60e6 / song.bpm);
+  const ev = [{t:0, o:0, d:[0xFF, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255]}, {t:0, o:0, d:[0xFF, 0x58, 4, 4, 2, 24, 8]}];
+  if (hasKey()) ev.push({t:0, o:0, d:[0xFF, 0x59, 2, (KEY_SF[song.key] + 256) & 255, 0]}); // key signature (major)
+  return ev;
+}
+function midiChannel(id){ const i = song.tracks.findIndex(t => t.id === id); const c = i < 9 ? i : i + 1; return clamp(c, 0, 15); }
+function trackEvents(k){
+  const ev = [];
+  if (k === 'drum'){
+    ev.push({t:0, o:0, d:metaText(3, 'Drums (Studio Drummer)')});
+    for (const r of song.drumRows) r.steps.forEach((v, c) => { if (v){ ev.push({t:c * TPS, o:3, d:[0x99, r.art, v]}, {t:c * TPS + TPS / 2, o:2, d:[0x89, r.art, 0]}); } });
+  } else {
+    const tr = song.tracks.find(t => t.id === k), ch = midiChannel(k);
+    ev.push({t:0, o:0, d:metaText(3, tr.name)}, {t:0, o:1, d:[0xC0 | ch, PRESETS[tr.preset].gm]});
+    for (const n of tr.notes){ const on = Math.round(n.s * TPS), off = Math.max(on + 1, Math.round((n.s + n.l) * TPS)); ev.push({t:on, o:3, d:[0x90 | ch, n.p, n.v]}, {t:off, o:2, d:[0x80 | ch, n.p, 0]}); }
+  }
+  return ev;
+}
+function trackChunk(ev){
+  ev.sort((a, b) => a.t - b.t || a.o - b.o);
+  const out = []; let last = 0;
+  for (const e of ev){ out.push(...vlq(e.t - last), ...e.d); last = e.t; }
+  out.push(0, 0xFF, 0x2F, 0);
+  return [0x4D, 0x54, 0x72, 0x6B, ...u32(out.length), ...out];
+}
+function smf(format, chunks){
+  const hdr = [0x4D, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, format, 0, chunks.length, PPQ >> 8, PPQ & 255];
+  return new Blob([new Uint8Array([...hdr, ...chunks.flat()])], {type:'audio/midi'});
+}
+const fileSafe = s => s.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') || 'track';
+function exportMidiTrack(k){
+  const name = k === 'drum' ? 'Drums' : song.tracks.find(t => t.id === k).name;
+  download(smf(0, [trackChunk([...tempoEvents(), ...trackEvents(k)])]), fileSafe(name) + '.mid');
+  toast('Exported ' + fileSafe(name) + '.mid');
+}
+function exportMidiAll(){
+  const chunks = [trackChunk([...tempoEvents(), {t:0, o:0, d:metaText(3, 'Beat Maker')}]), trackChunk(trackEvents('drum'))];
+  for (const t of song.tracks) chunks.push(trackChunk(trackEvents(t.id)));
+  download(smf(1, chunks), 'beat-all-tracks.mid'); toast('Exported beat-all-tracks.mid');
+}
+
+/* ================= Misc ================= */
+let toastT = 0;
+function toast(msg, ms = 2200){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+function renderAll(){ $('#bpm').value = song.bpm; syncKey(); syncLoop(); renderBars(); renderTracks(); renderEdBar(); layout(); applyMix(LG); }
+function frame(){
+  if (!playing && L){ const txt = 'Start ' + stepLabel(song.startStep || 0); if ($('#pos').textContent !== txt) $('#pos').textContent = txt; }
+  if (playing && actx && L){
+    const t = now(), p = posAt(t), ph = $('#ph');
+    if (p == null){ ph.style.display = 'none'; $('#pos').textContent = 'Count-in ' + Math.max(1, Math.ceil((startT - t) / (stepDur() * 4))); }
+    else {
+      const drumGrid = ui.sel === 'drum' && ui.view === 'grid', x = (drumGrid ? Math.floor(p) : p) * L.cellW;
+      ph.style.display = 'block'; ph.style.left = x + 'px'; ph.style.width = (drumGrid ? L.cellW : 0) + 'px';
+      const vw = scroll.clientWidth;
+      if (ui.fit > 0){ const pw = pageW(), page = Math.floor(x / pw) * pw; if (Math.abs(scroll.scrollLeft - page) > 1) scroll.scrollLeft = page; }
+      else if (x < scroll.scrollLeft || x > scroll.scrollLeft + vw - L.cellW) scroll.scrollLeft = Math.max(0, x - L.cellW);
+      $('#pos').textContent = `Bar ${Math.floor(p / 16) + 1} · Beat ${Math.floor((p % 16) / 4) + 1}${ui.rec ? ' · REC' : ''}`;
+      navPlay = p; drawNav();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+let rzT = 0; window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(layout, 80); });
+
+/* ================= Boot ================= */
+try { const s = JSON.parse(localStorage.getItem(STORE)); song = validSong(s) ? s : demoSong(); } catch(_){ song = demoSong(); }
+try { const f = +localStorage.getItem('beatmaker.touch.fit'); ui.fit = [0, 1, 2, -1].includes(f) ? f : 0; } catch(_){ ui.fit = 0; }
+try { const f = localStorage.getItem(FOOT_STORE); if (['kbd', 'nav', 'none'].includes(f)) ui.foot = f; } catch(_){}
+fixSel(); syncLen(); syncFit(); syncTool(); syncTransport(); renderAll();
+requestAnimationFrame(frame);
+initMIDI();
+
+/* Offline + install support (only works over https, e.g. GitHub Pages) */
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
