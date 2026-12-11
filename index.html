@@ -186,7 +186,7 @@ dialog h3{margin-top:0}dialog li{margin:6px 0}
     </select>
     <button id="btnHelp" title="Help">?</button>
   </div>
-  <div class="grp" id="midiStat"><span class="dot" id="midiDot"></span><span id="midiTxt">MIDI…</span>
+  <div class="grp" id="midiStat"><span class="dot" id="midiDot"></span><span id="midiTxt">MIDI…</span><span id="latTxt" style="opacity:.6;margin-left:6px"></span>
     <select id="midiIn" style="max-width:200px"><option value="all">All MIDI inputs</option></select>
   </div>
 </div>
@@ -584,10 +584,11 @@ function metalBank(G, t, end, mul = 1){
   for (const f of [205.3, 304.4, 369.6, 522.7, 540, 800]){ const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f * 1.7 * mul; o.connect(sum); o.start(t); o.stop(end); }
   return sum;
 }
+function softClipCurve(){ const n = 4097, a = new Float32Array(n); for (let i = 0; i < n; i++){ const x = i / (n - 1) * 2 - 1, ax = Math.abs(x); a[i] = ax < 0.6 ? x : Math.sign(x) * (0.6 + 0.4 * Math.tanh((ax - 0.6) / 0.4)); } return a; }
 function buildGraph(c){
   const G = {ctx:c, waves:{}, bufs:{}, tracks:new Map(), choke:null};
   G.comp = c.createDynamicsCompressor(); G.comp.threshold.value = -10; G.comp.ratio.value = 4; G.comp.knee.value = 6; G.comp.attack.value = 0.003; G.comp.release.value = 0.2;
-  G.master = c.createGain(); G.master.gain.value = 0.9; G.master.connect(G.comp); G.comp.connect(c.destination);
+  G.master = c.createGain(); G.master.gain.value = 0.9; if (c instanceof OfflineAudioContext){ G.master.connect(G.comp); G.comp.connect(c.destination); } else { G.limit = c.createWaveShaper(); G.limit.curve = softClipCurve(); G.master.connect(G.limit); G.limit.connect(c.destination); } // live: zero-latency soft clip instead of the compressor (its look-ahead adds ~6 ms)
   // SNES-style echo bus
   G.echoIn = c.createGain(); G.delay = c.createDelay(2); G.fb = c.createGain(); G.fb.gain.value = 0.38;
   G.echoLP = filt(c, 'lowpass', 2800); G.echoOut = c.createGain(); G.echoOut.gain.value = 0.55;
@@ -674,7 +675,7 @@ function playDrum(G, art, t, vel, K){
 }
 
 /* ---- Synth voices ---- */
-function makeVoice(G, preset, p, t, vel, out){
+function makeVoice(G, preset, p, t, vel, out, fast){
   const c = G.ctx, f = mtof(p), A = velAmp(vel), env = c.createGain(), src = [];
   let atk, peak, sus, dtau, rtau;
   env.gain.setValueAtTime(0, t);
@@ -684,7 +685,7 @@ function makeVoice(G, preset, p, t, vel, out){
   } else if (preset === 'snesStr'){
     const lp = filt(c, 'lowpass', 900 + 2600 * A, 0.6); lp.connect(env);
     for (const d of [-9, 0, 9]){ const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(lp); src.push(o); }
-    atk = 0.14; peak = 0.09 * (0.3 + 0.7 * A); sus = 0.85; dtau = 0.6; rtau = 0.35;
+    atk = fast ? 0.03 : 0.14; peak = 0.09 * (0.3 + 0.7 * A); sus = 0.85; dtau = 0.6; rtau = 0.35;
   } else if (preset === 'snesBell'){
     const car = c.createOscillator(), mod = c.createOscillator(), mg = c.createGain();
     car.frequency.value = f; mod.frequency.value = f * 3.5;
@@ -729,6 +730,12 @@ function ensureAudio(){
   if (!actx){ const AC = window.AudioContext || window.webkitAudioContext; actx = new AC({latencyHint:'interactive'}); LG = buildGraph(actx); applyMix(LG); }
   if (actx.state === 'suspended') actx.resume();
 }
+// Live-input latency helpers: do UI work on the next frame (audio starts first), and time MIDI events by their own timestamp.
+let selPend = null;
+function deferSel(p, rev){ if (!selPend) requestAnimationFrame(() => { const a = selPend; selPend = null; setSelNote(a[0], a[1]); }); selPend = [p, rev]; }
+function evNow(ts){ let d = ts ? (performance.now() - ts) / 1000 : 0; if (!(d > 0 && d < 0.2)) d = 0; return actx.currentTime - d - (actx.outputLatency || 0); }
+function updLat(){ const el = document.getElementById('latTxt'); if (!el || !actx) return; const b = Math.round((actx.baseLatency || 0) * 1000), o = Math.round((actx.outputLatency || 0) * 1000); el.textContent = `audio ${b + o} ms`; el.title = `Audio buffer ${b} ms + output ${o} ms. Wired USB MIDI adds about 1-5 ms; Bluetooth adds more.`; }
+setInterval(updLat, 2000);
 const now = () => actx.currentTime - (actx.outputLatency || 0);
 let playing = false, timer = 0, curStep = 0, nextT = 0, songT0 = 0, startT = 0, countLeft = 0;
 function play(){
@@ -789,22 +796,22 @@ function noteOn(p, v, opts = {}){
     if (ri < 0 && ui.rec && playing){ song.drumRows.push({art:p, steps:blankSteps(totalSteps())}); ri = song.drumRows.length - 1; if (ui.sel === 'drum') layout(); }
     playDrum(LG, p, actx.currentTime, v, KITS[song.kit] || KITS.rock);
     if (ri >= 0 && ui.rec && playing){
-      const pos = posAt(now());
+      const pos = posAt(evNow(opts.ts));
       if (pos != null){ const T = totalSteps(), q = Math.max(1, ui.quant); const st = (Math.round(pos / q) * q) % T; song.drumRows[ri].steps[st] = v; draw(); save(); }
     }
     return;
   }
   const tr = selTrack(); if (!tr) return;
   if (live.has(p)) live.get(p).release(actx.currentTime);
-  live.set(p, makeVoice(LG, tr.preset, p, actx.currentTime, v, trackOut(LG, tr)));
+  live.set(p, makeVoice(LG, tr.preset, p, actx.currentTime, v, trackOut(LG, tr), true));
   keyVis(p, true);
-  setSelNote(p, !!opts.screen);
-  if (ui.rec && playing){ const pos = posAt(now()); if (pos != null) recHeld.set(p, {tr, p, s:pos, v}); }
+  deferSel(p, !!opts.screen);
+  if (ui.rec && playing){ const pos = posAt(evNow(opts.ts)); if (pos != null) recHeld.set(p, {tr, p, s:pos, v}); }
 }
-function noteOff(p){
+function noteOff(p, ts){
   const vc = live.get(p); if (vc){ vc.release(actx.currentTime); live.delete(p); }
   keyVis(p, false);
-  const h = recHeld.get(p); if (h){ recHeld.delete(p); finishRec(h, playing ? posAt(now()) : null); }
+  const h = recHeld.get(p); if (h){ recHeld.delete(p); finishRec(h, playing ? posAt(evNow(ts)) : null); }
 }
 function finishRec(h, pos){
   const T = totalSteps(); if (pos == null) pos = h.s + 1;
@@ -864,8 +871,8 @@ function refreshMIDI(){
 function onMIDI(input, ev){
   const f = $('#midiIn').value; if (f !== 'all' && f !== input.id) return;
   const [st, d1, d2] = ev.data, type = st & 0xF0, ch = st & 0x0F;
-  if (type === 0x90 && d2 > 0) noteOn(d1, d2, {ch});
-  else if (type === 0x80 || (type === 0x90 && d2 === 0)) noteOff(d1);
+  if (type === 0x90 && d2 > 0) noteOn(d1, d2, {ch, ts:ev.timeStamp});
+  else if (type === 0x80 || (type === 0x90 && d2 === 0)) noteOff(d1, ev.timeStamp);
 }
 
 /* ================= Editor layout & drawing ================= */
